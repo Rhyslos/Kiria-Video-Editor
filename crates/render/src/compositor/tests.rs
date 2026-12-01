@@ -1942,3 +1942,98 @@ fn old_film_tape_and_crt_change_the_picture_and_old_film_and_tape_each_frame() {
     let middle: Vec<u8> = (0..12).map(|y| crt.at(48, 21 + y)[1]).collect();
     assert!(middle.iter().max() > middle.iter().min(), "scanlines: {middle:?}");
 }
+
+#[test]
+fn stylise_and_colour_looks_change_the_picture_as_they_say() {
+    let Some(gpu) = gpu() else { return };
+    let size = (64, 36);
+    // Dark on the left half, bright on the right: one hard edge.
+    let halves = |x: u32, _| if x < 32 { 40 } else { 200 };
+    let with = |effect| with_effects(&gpu, Working::Linear, size, halves, &[effect]);
+    let cartoon = with(crate::Effect::Cartoon {
+        amount: 1.0,
+        ink: 0.3,
+    });
+    assert!(
+        cartoon.at(32, 18)[0] < 30,
+        "ink on the edge: {:?}",
+        cartoon.at(32, 18)
+    );
+    assert!(
+        cartoon.at(56, 18)[0] > 150,
+        "flat colour away from it: {:?}",
+        cartoon.at(56, 18)
+    );
+    let neon = with(crate::Effect::Neon {
+        amount: 1.0,
+        width: 0.3,
+    });
+    assert!(
+        near(neon.at(8, 18), [0, 0, 0], 2),
+        "black where it is flat: {:?}",
+        neon.at(8, 18)
+    );
+    assert!(
+        neon.at(32, 18)[0] > 100,
+        "glowing on the edge: {:?}",
+        neon.at(32, 18)
+    );
+    let thermal = with(crate::Effect::Heat {
+        amount: 1.0,
+        night: false,
+        seed: 0,
+    });
+    assert!(
+        thermal.at(8, 18)[2] > thermal.at(8, 18)[0],
+        "dark is cold: {:?}",
+        thermal.at(8, 18)
+    );
+    assert!(
+        thermal.at(56, 18)[0] > thermal.at(56, 18)[2],
+        "bright is hot: {:?}",
+        thermal.at(56, 18)
+    );
+    let night = with(crate::Effect::Heat {
+        amount: 1.0,
+        night: true,
+        seed: 0,
+    });
+    let green = night.at(48, 18);
+    assert!(green[1] > green[0] && green[1] > green[2], "green: {green:?}");
+    let map = with(crate::Effect::Gradient {
+        amount: 1.0,
+        shadows: [0.0, 0.0, 1.0],
+        middle: [0.0, 1.0, 0.0],
+        highlights: [1.0, 0.0, 0.0],
+    });
+    assert!(
+        map.at(8, 18)[2] > map.at(8, 18)[0],
+        "shadows blue: {:?}",
+        map.at(8, 18)
+    );
+    assert!(
+        map.at(56, 18)[0] > map.at(56, 18)[2],
+        "highlights red: {:?}",
+        map.at(56, 18)
+    );
+    // Colour pop on a red picture: kept when red is asked for, grey else.
+    let red = Planes::new(&gpu, size, |_, _| 81, [90, 240]);
+    let popped = |hue| {
+        compose_with(
+            &gpu,
+            Working::Linear,
+            EIGHT,
+            size,
+            &[whole(red.two(), size)],
+            &[crate::Effect::Pop {
+                amount: 1.0,
+                hue,
+                width: 0.08,
+            }],
+        )
+    };
+    let kept = popped(0.0).at(32, 18);
+    assert!(kept[0] > kept[1] + 60, "red kept: {kept:?}");
+    let grey = popped(0.33).at(32, 18);
+    assert!(grey[0].abs_diff(grey[1]) < 6, "grey when green is kept: {grey:?}");
+}

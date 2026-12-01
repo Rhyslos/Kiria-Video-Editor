@@ -188,6 +188,22 @@ fn knobs(kind: &EffectKind) -> &'static [(&'static str, Show)] {
         EffectKind::OldFilm(_) => &[("Amount", Percent), ("Scratches", Percent), ("Flicker", Percent)],
         EffectKind::Tape(_) => &[("Amount", Percent), ("Colour smear", Percent)],
         EffectKind::Crt(_) => &[("Amount", Percent), ("Curve", Percent)],
+        EffectKind::Cartoon(_) => &[("Amount", Percent), ("Ink", Percent)],
+        EffectKind::Neon(_) => &[("Amount", Percent), ("Width", Percent)],
+        EffectKind::Thermal(_) | EffectKind::Night(_) => &[("Amount", Percent)],
+        EffectKind::Gradient(_) => &[
+            ("Amount", Percent),
+            ("Shadows", Show::Colour),
+            ("", Show::ColourPart),
+            ("", Show::ColourPart),
+            ("Middle", Show::Colour),
+            ("", Show::ColourPart),
+            ("", Show::ColourPart),
+            ("Highlights", Show::Colour),
+            ("", Show::ColourPart),
+            ("", Show::ColourPart),
+        ],
+        EffectKind::Pop(_) => &[("Amount", Percent), ("Colour kept", Degrees), ("Range", Percent)],
     }
 }
 

@@ -196,11 +196,17 @@ pub enum EffectKind {
     OldFilm(OldFilm),
     Tape(Tape),
     Crt(Crt),
+    Cartoon(Cartoon),
+    Neon(Neon),
+    Thermal(Amount),
+    Night(Amount),
+    Gradient(Gradient),
+    Pop(Pop),
 }
 
 impl EffectKind {
     /// Every kind there is, with its usual settings: what is added.
-    pub const ALL: [EffectKind; 42] = [
+    pub const ALL: [EffectKind; 48] = [
         EffectKind::Vignette(Vignette::USUAL),
         EffectKind::Grain(Grain::USUAL),
         EffectKind::Sharpen(Sharpen::USUAL),
@@ -243,6 +249,12 @@ impl EffectKind {
         EffectKind::OldFilm(OldFilm::USUAL),
         EffectKind::Tape(Tape::USUAL),
         EffectKind::Crt(Crt::USUAL),
+        EffectKind::Cartoon(Cartoon::USUAL),
+        EffectKind::Neon(Neon::USUAL),
+        EffectKind::Thermal(Amount { amount: ONE }),
+        EffectKind::Night(Amount { amount: ONE }),
+        EffectKind::Gradient(Gradient::USUAL),
+        EffectKind::Pop(Pop::USUAL),
     ];
 
     /// Its name, as the interface shows it.
@@ -290,6 +302,12 @@ impl EffectKind {
             EffectKind::OldFilm(_) => "Old film",
             EffectKind::Tape(_) => "Video tape",
             EffectKind::Crt(_) => "CRT screen",
+            EffectKind::Cartoon(_) => "Cartoon",
+            EffectKind::Neon(_) => "Neon edges",
+            EffectKind::Thermal(_) => "Thermal",
+            EffectKind::Night(_) => "Night vision",
+            EffectKind::Gradient(_) => "Gradient map",
+            EffectKind::Pop(_) => "Colour pop",
         }
     }
 
@@ -361,6 +379,22 @@ impl EffectKind {
             EffectKind::OldFilm(f) => vec![f.amount, f.wear, f.flicker],
             EffectKind::Tape(t) => vec![t.amount, t.bleed],
             EffectKind::Crt(c) => vec![c.amount, c.curve],
+            EffectKind::Cartoon(c) => vec![c.amount, c.ink],
+            EffectKind::Neon(n) => vec![n.amount, n.width],
+            EffectKind::Thermal(a) | EffectKind::Night(a) => vec![a.amount],
+            EffectKind::Gradient(g) => vec![
+                g.amount,
+                g.shadows.red,
+                g.shadows.green,
+                g.shadows.blue,
+                g.middle.red,
+                g.middle.green,
+                g.middle.blue,
+                g.highlights.red,
+                g.highlights.green,
+                g.highlights.blue,
+            ],
+            EffectKind::Pop(p) => vec![p.amount, p.hue, p.width],
         }
     }
 
@@ -537,6 +571,27 @@ impl EffectKind {
                 amount: n[0],
                 curve: n[1],
             }),
+            EffectKind::Cartoon(_) => EffectKind::Cartoon(Cartoon {
+                amount: n[0],
+                ink: n[1],
+            }),
+            EffectKind::Neon(_) => EffectKind::Neon(Neon {
+                amount: n[0],
+                width: n[1],
+            }),
+            EffectKind::Thermal(_) => EffectKind::Thermal(Amount { amount: n[0] }),
+            EffectKind::Night(_) => EffectKind::Night(Amount { amount: n[0] }),
+            EffectKind::Gradient(_) => EffectKind::Gradient(Gradient {
+                amount: n[0],
+                shadows: Paint::from_numbers(&n[1..4]),
+                middle: Paint::from_numbers(&n[4..7]),
+                highlights: Paint::from_numbers(&n[7..10]),
+            }),
+            EffectKind::Pop(_) => EffectKind::Pop(Pop {
+                amount: n[0],
+                hue: n[1],
+                width: n[2],
+            }),
         }
     }
 
@@ -598,6 +653,15 @@ impl EffectKind {
             EffectKind::OldFilm(f) => shares("Old film", &[f.amount, f.wear, f.flicker]),
             EffectKind::Tape(t) => shares("Video tape", &[t.amount, t.bleed]),
             EffectKind::Crt(c) => shares("CRT screen", &[c.amount, c.curve]),
+            EffectKind::Cartoon(c) => shares("Cartoon", &[c.amount, c.ink]),
+            EffectKind::Neon(n) => shares("Neon edges", &[n.amount, n.width]),
+            EffectKind::Thermal(a) => shares("Thermal", &[a.amount]),
+            EffectKind::Night(a) => shares("Night vision", &[a.amount]),
+            EffectKind::Gradient(g) => shares("Gradient map", &[g.amount])
+                .and_then(|()| g.shadows.check("Gradient map"))
+                .and_then(|()| g.middle.check("Gradient map"))
+                .and_then(|()| g.highlights.check("Gradient map")),
+            EffectKind::Pop(p) => shares("Colour pop", &[p.amount, p.hue, p.width]),
         }
     }
 }
@@ -1465,6 +1529,93 @@ impl Crt {
     pub const USUAL: Crt = Crt {
         amount: ONE * 7 / 10,
         curve: ONE / 2,
+    };
+}
+
+/// The picture as a cartoon: flat bands of colour with dark ink along its
+/// edges (format 55).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cartoon {
+    /// How much: 0 to [`ONE`].
+    pub amount: i32,
+    /// How thick the ink lines are: 0 to [`ONE`].
+    pub ink: i32,
+}
+
+impl Cartoon {
+    pub const USUAL: Cartoon = Cartoon {
+        amount: ONE,
+        ink: ONE * 3 / 10,
+    };
+}
+
+/// The picture's edges glowing in their own colours on black, as neon
+/// tubes (format 55).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Neon {
+    /// How much: 0 to [`ONE`].
+    pub amount: i32,
+    /// How wide the glowing lines are: 0 to [`ONE`].
+    pub width: i32,
+}
+
+impl Neon {
+    pub const USUAL: Neon = Neon {
+        amount: ONE,
+        width: ONE * 3 / 10,
+    };
+}
+
+/// The picture's brightness in three colours, from its shadows through
+/// its middle tones to its highlights (format 55).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gradient {
+    /// 0 (the picture as it was) to [`ONE`] (only the colours).
+    pub amount: i32,
+    pub shadows: Paint,
+    pub middle: Paint,
+    pub highlights: Paint,
+}
+
+impl Gradient {
+    /// Deep blue shadows, magenta middle tones, golden highlights.
+    pub const USUAL: Gradient = Gradient {
+        amount: ONE,
+        shadows: Paint {
+            red: 39_216,
+            green: 31_373,
+            blue: 235_294,
+        },
+        middle: Paint {
+            red: 862_745,
+            green: 156_863,
+            blue: 470_588,
+        },
+        highlights: Paint {
+            red: ONE,
+            green: 862_745,
+            blue: 431_373,
+        },
+    };
+}
+
+/// The picture grey but for one colour, which stays (format 55).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pop {
+    /// How much grey: 0 to [`ONE`].
+    pub amount: i32,
+    /// The colour kept, as its hue: 0 (red) round to [`ONE`].
+    pub hue: i32,
+    /// How many hues either side of it are kept: 0 to [`ONE`] (a quarter of
+    /// the way round).
+    pub width: i32,
+}
+
+impl Pop {
+    pub const USUAL: Pop = Pop {
+        amount: ONE,
+        hue: 0,
+        width: ONE / 3,
     };
 }
 

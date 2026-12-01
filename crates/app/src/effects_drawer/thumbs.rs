@@ -355,6 +355,84 @@ fn effect(p: &Painter, r: Rect, kind: EffectKind) {
                 Color32::from_rgb(240, 196, 92),
             );
         }
+        EffectKind::Cartoon(_) => {
+            p.rect_filled(r, 0.0, Color32::from_rgb(110, 190, 240));
+            p.rect_filled(
+                Rect::from_min_max(at(r, 0.0, 0.65), r.max),
+                0.0,
+                Color32::from_rgb(90, 200, 90),
+            );
+            p.circle_filled(
+                at(r, 0.5, 0.45),
+                r.height() * 0.22,
+                Color32::from_rgb(250, 200, 60),
+            );
+            p.circle_stroke(
+                at(r, 0.5, 0.45),
+                r.height() * 0.22,
+                Stroke::new(2.0, Color32::BLACK),
+            );
+            p.line_segment(
+                [at(r, 0.0, 0.65), at(r, 1.0, 0.65)],
+                Stroke::new(2.0, Color32::BLACK),
+            );
+        }
+        EffectKind::Neon(_) => {
+            p.rect_filled(r, 0.0, Color32::BLACK);
+            p.circle_stroke(
+                at(r, 0.5, 0.45),
+                r.height() * 0.24,
+                Stroke::new(2.0, Color32::from_rgb(255, 60, 200)),
+            );
+            p.line_segment(
+                [at(r, 0.1, 0.8), at(r, 0.9, 0.8)],
+                Stroke::new(2.0, Color32::from_rgb(60, 220, 255)),
+            );
+        }
+        EffectKind::Thermal(_) => {
+            p.rect_filled(r, 0.0, Color32::from_rgb(20, 0, 60));
+            p.circle_filled(at(r, 0.5, 0.5), r.height() * 0.32, Color32::from_rgb(200, 0, 110));
+            p.circle_filled(at(r, 0.5, 0.5), r.height() * 0.2, Color32::from_rgb(255, 140, 0));
+            p.circle_filled(
+                at(r, 0.5, 0.5),
+                r.height() * 0.09,
+                Color32::from_rgb(255, 250, 200),
+            );
+        }
+        EffectKind::Night(_) => {
+            p.rect_filled(r, 0.0, Color32::BLACK);
+            p.circle_filled(r.center(), r.height() * 0.45, Color32::from_rgb(30, 120, 40));
+            p.circle_filled(
+                at(r, 0.55, 0.45),
+                r.height() * 0.12,
+                Color32::from_rgb(160, 255, 170),
+            );
+        }
+        EffectKind::Gradient(_) => {
+            for i in 0..12 {
+                let x0 = i as f32 / 12.0;
+                let t = x0;
+                let c = if t < 0.5 {
+                    lerp_colour((10, 8, 60), (220, 40, 120), t * 2.0)
+                } else {
+                    lerp_colour((220, 40, 120), (255, 220, 110), t * 2.0 - 1.0)
+                };
+                p.rect_filled(
+                    Rect::from_min_max(at(r, x0, 0.0), at(r, x0 + 1.0 / 12.0, 1.0)),
+                    0.0,
+                    c,
+                );
+            }
+        }
+        EffectKind::Pop(_) => {
+            p.rect_filled(r, 0.0, Color32::from_gray(120));
+            p.rect_filled(
+                Rect::from_min_max(at(r, 0.0, 0.65), r.max),
+                0.0,
+                Color32::from_gray(80),
+            );
+            p.circle_filled(at(r, 0.5, 0.45), r.height() * 0.2, Color32::from_rgb(230, 30, 40));
+        }
         EffectKind::OldFilm(_) => {
             p.rect_filled(r, 0.0, Color32::from_rgb(150, 120, 85));
             p.circle_filled(
@@ -665,6 +743,12 @@ fn transition(p: &Painter, r: Rect, kind: TransitionKind) {
             }
         }
     }
+}
+
+/// From `a` to `b`, `t` (0-1) of the way.
+fn lerp_colour(a: (u8, u8, u8), b: (u8, u8, u8), t: f32) -> Color32 {
+    let mix = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * t.clamp(0.0, 1.0)).round() as u8;
+    Color32::from_rgb(mix(a.0, b.0), mix(a.1, b.1), mix(a.2, b.2))
 }
 
 /// The next shot seen through a shape on the last.

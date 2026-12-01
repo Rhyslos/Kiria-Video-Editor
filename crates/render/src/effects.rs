@@ -164,6 +164,28 @@ pub enum Effect {
     /// (0-1), the corners dark, scanlines and a grid of red, green and
     /// blue, and a faint bar rolling down, `roll` (0-1) of the way.
     Crt { amount: f32, curve: f32, roll: f32 },
+    /// As a cartoon, `amount` 0-1: flat bands of colour with dark ink
+    /// lines `ink` (0-1) thick along its edges.
+    Cartoon { amount: f32, ink: f32 },
+    /// Its edges glowing in their own colours on black, `amount` 0-1,
+    /// `width` (0-1) wide.
+    Neon { amount: f32, width: f32 },
+    /// As a heat camera, `amount` 0-1: cold dark blue to hot white by
+    /// brightness. Or, `night`, as night vision: bright green with noise,
+    /// dark round the edge; `seed` picks the frame's noise.
+    Heat { amount: f32, night: bool, seed: u32 },
+    /// Its brightness as shown made colours (light): `shadows` at the
+    /// darkest, `middle` half way, `highlights` at the brightest; mixed in
+    /// by `amount` 0-1.
+    Gradient {
+        amount: f32,
+        shadows: [f32; 3],
+        middle: [f32; 3],
+        highlights: [f32; 3],
+    },
+    /// Grey but where its colour's hue is within `width` (0-1 of the way
+    /// round) of `hue` (0-1 round from red), mixed in by `amount` 0-1.
+    Pop { amount: f32, hue: f32, width: f32 },
     /// Washed with `colour` (light) by `amount` 0-1: a flash.
     Wash { amount: f32, colour: [f32; 3] },
     /// As a tape being rewound, `amount` 0-1: lines jittering sideways, a
@@ -513,6 +535,29 @@ enum Pass {
         curve: f32,
         roll: f32,
     },
+    Cartoon {
+        amount: f32,
+        ink: f32,
+    },
+    Neon {
+        amount: f32,
+        width: f32,
+    },
+    Heat {
+        amount: f32,
+        night: bool,
+    },
+    Gradient {
+        amount: f32,
+        shadows: [f32; 3],
+        middle: [f32; 3],
+        highlights: [f32; 3],
+    },
+    Pop {
+        amount: f32,
+        hue: f32,
+        width: f32,
+    },
 }
 
 impl Pass {
@@ -581,6 +626,11 @@ impl Pass {
             } => [43.0, amount, wear, flicker],
             Pass::Tape { amount, bleed } => [44.0, amount, bleed, 0.0],
             Pass::Crt { amount, curve, roll } => [45.0, amount, curve, roll],
+            Pass::Cartoon { amount, ink } => [46.0, amount, ink, 0.0],
+            Pass::Neon { amount, width } => [47.0, amount, width, 0.0],
+            Pass::Heat { amount, night } => [48.0, amount, if night { 1.0 } else { 0.0 }, 0.0],
+            Pass::Gradient { amount, .. } => [49.0, amount, 0.0, 0.0],
+            Pass::Pop { amount, hue, width } => [50.0, amount, hue, width],
             Pass::Rewind { amount, stamp, roll } => [40.0, amount, roll, if stamp { 1.0 } else { 0.0 }],
         }
     }
@@ -593,7 +643,8 @@ impl Pass {
             | Pass::Key { colour, .. }
             | Pass::Duotone { shadows: colour, .. }
             | Pass::Leak { colour, .. }
-            | Pass::Wash { colour, .. } => [colour[0], colour[1], colour[2], 1.0],
+            | Pass::Wash { colour, .. }
+            | Pass::Gradient { shadows: colour, .. } => [colour[0], colour[1], colour[2], 1.0],
             _ => [0.0; 4],
         }
     }
@@ -611,6 +662,8 @@ impl Pass {
             Pass::Motion { back } => [back[3], back[4], back[5], 0.0],
             // A duotone's second colour.
             Pass::Duotone { highlights, .. } => [highlights[0], highlights[1], highlights[2], 0.0],
+            // A gradient map's middle colour.
+            Pass::Gradient { middle, .. } => [middle[0], middle[1], middle[2], 0.0],
             _ => Spot::WHOLE.numbers(),
         }
     }
@@ -627,6 +680,13 @@ impl Pass {
     fn limits(self) -> [[f32; 4]; 4] {
         match self {
             Pass::Grade(numbers) => numbers.limits,
+            // A gradient map's highlights colour.
+            Pass::Gradient { highlights, .. } => [
+                [highlights[0], highlights[1], highlights[2], 0.0],
+                [0.0; 4],
+                [0.0; 4],
+                [0.0; 4],
+            ],
             _ => [[0.0; 4]; 4],
         }
     }
@@ -1016,6 +1076,32 @@ impl Effects {
                 }
                 Effect::Crt { amount, curve, roll } => {
                     pass(encoder, (&now, None), size, Pass::Crt { amount, curve, roll }, 0)
+                }
+                Effect::Cartoon { amount, ink } => {
+                    pass(encoder, (&now, None), size, Pass::Cartoon { amount, ink }, 0)
+                }
+                Effect::Neon { amount, width } => {
+                    pass(encoder, (&now, None), size, Pass::Neon { amount, width }, 0)
+                }
+                Effect::Heat { amount, night, seed } => {
+                    pass(encoder, (&now, None), size, Pass::Heat { amount, night }, seed)
+                }
+                Effect::Gradient {
+                    amount,
+                    shadows,
+                    middle,
+                    highlights,
+                } => {
+                    let map = Pass::Gradient {
+                        amount,
+                        shadows,
+                        middle,
+                        highlights,
+                    };
+                    pass(encoder, (&now, None), size, map, 0)
+                }
+                Effect::Pop { amount, hue, width } => {
+                    pass(encoder, (&now, None), size, Pass::Pop { amount, hue, width }, 0)
                 }
                 Effect::Shape { shape, done } => {
                     pass(encoder, (&now, None), size, Pass::Shape { shape, done }, 0)
