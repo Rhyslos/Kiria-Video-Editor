@@ -185,6 +185,9 @@ fn knobs(kind: &EffectKind) -> &'static [(&'static str, Show)] {
         EffectKind::Rewind(_) => &[("Amount", Percent), ("◀◀ in the corner", Switch)],
         EffectKind::Backdrop(_) => &[("Blur", Percent), ("Darker", Percent)],
         EffectKind::Pulse(_) => &[("Punch in", Percent), ("Flash", Percent), ("Beat", Percent)],
+        EffectKind::OldFilm(_) => &[("Amount", Percent), ("Scratches", Percent), ("Flicker", Percent)],
+        EffectKind::Tape(_) => &[("Amount", Percent), ("Colour smear", Percent)],
+        EffectKind::Crt(_) => &[("Amount", Percent), ("Curve", Percent)],
     }
 }
 

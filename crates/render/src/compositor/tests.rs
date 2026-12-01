@@ -1900,3 +1900,45 @@ fn a_shape_shows_the_picture_inside_it_as_it_grows() {
     assert_eq!(doors.at(32, 30), plain.at(32, 30));
     assert!(near(doors.at(2, 18), [0, 0, 0], 1));
 }
+
+#[test]
+fn old_film_tape_and_crt_change_the_picture_and_old_film_and_tape_each_frame() {
+    let Some(gpu) = gpu() else { return };
+    let size = (96, 54);
+    let bars = |x: u32, _| (40 + x * 2) as u8;
+    let plain = with_effects(&gpu, Working::Linear, size, bars, &[]);
+    let with = |effect| with_effects(&gpu, Working::Linear, size, bars, &[effect]);
+    let film = |seed| crate::Effect::OldFilm {
+        amount: 1.0,
+        wear: 1.0,
+        flicker: 1.0,
+        seed,
+    };
+    let tape = |seed| crate::Effect::Tape {
+        amount: 1.0,
+        bleed: 1.0,
+        seed,
+    };
+    for (one, two) in [(film(3), film(4)), (tape(3), tape(4))] {
+        let first = with(one);
+        assert_ne!(reds(&first), reds(&plain), "{one:?} changes it");
+        assert_eq!(
+            reds(&first),
+            reds(&with(one)),
+            "{one:?}: the same frame the same way"
+        );
+        assert_ne!(reds(&first), reds(&with(two)), "{one:?}: new each frame");
+    }
+    let crt = with(crate::Effect::Crt {
+        amount: 1.0,
+        curve: 1.0,
+        roll: 0.0,
+    });
+    assert!(
+        near(crt.at(0, 0), [0, 0, 0], 1),
+        "a dark corner past the glass: {:?}",
+        crt.at(0, 0)
+    );
+    let middle: Vec<u8> = (0..12).map(|y| crt.at(48, 21 + y)[1]).collect();
+    assert!(middle.iter().max() > middle.iter().min(), "scanlines: {middle:?}");
+}

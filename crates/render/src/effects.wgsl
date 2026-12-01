@@ -608,6 +608,110 @@ fn covered(at: vec2<f32>) -> vec4<f32> {
     return stored(c.rgb * (1.0 - clamp(it.kind_numbers.y, 0.0, 1.0)), c.a);
 }
 
+// 43: an old film, `amount` (y) strong: the frame weaving a little, faded
+// towards a warm brown, its brightness flickering by `flicker` (w), darker
+// at the edges, with thin scratches running down and specks of dust, as
+// many as `wear` (z). Everything new each frame by the seed.
+fn old_film(at_in: vec2<f32>) -> vec4<f32> {
+    let amount = clamp(it.kind_numbers.y, 0.0, 1.0);
+    let wear = clamp(it.kind_numbers.z, 0.0, 1.0);
+    let flicker = clamp(it.kind_numbers.w, 0.0, 1.0);
+    let seed = u32(it.linear_size_seed.w);
+    let size = it.linear_size_seed.yz;
+    let weave = (vec2<f32>(hash(seed * 7u + 1u), hash(seed * 13u + 2u)) - 0.5) * vec2<f32>(0.002, 0.004) * amount;
+    let at = at_in + weave;
+    let c = light_of(textureSampleLevel(source, smooth_sampler, clamp(at, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0));
+    let grey = luma(max(c.rgb, vec3<f32>(0.0)));
+    let brown = vec3<f32>(1.0, 0.82, 0.6);
+    var rgb = mix(c.rgb, grey * brown / luma(brown) * 0.95 + vec3<f32>(0.01, 0.008, 0.005), 0.75 * amount);
+    rgb *= 1.0 + (hash(seed * 31u + 5u) - 0.5) * 0.35 * flicker * amount;
+    let d = at_in - vec2<f32>(0.5);
+    rgb *= 1.0 - 0.6 * amount * smoothstep(0.35, 0.75, length(d * vec2<f32>(1.0, size.y / size.x) * 1.4));
+    // Up to three scratches, each a thin line at a place of its own.
+    for (var i = 0u; i < 3u; i++) {
+        let shown = hash(seed * 97u + i * 7919u) < wear * 0.7;
+        let x = hash(seed * 101u + i * 104729u + 9u);
+        let width = 1.2 / size.x * scale();
+        let line = 1.0 - smoothstep(0.0, width, abs(at_in.x - x));
+        rgb = select(rgb, mix(rgb, vec3<f32>(0.9, 0.85, 0.75), 0.5 * line * amount), shown);
+    }
+    // Specks of dust: a few dark cells in a coarse grid.
+    let cell = floor(at_in * size / (6.0 * scale()));
+    let speck = hash(u32(cell.x) * 73856093u ^ u32(cell.y) * 19349663u ^ seed * 83492791u);
+    rgb *= 1.0 - select(0.0, 0.8 * amount, speck > 1.0 - 0.004 * wear);
+    return stored(rgb, c.a);
+}
+
+// 44: a video tape, `amount` (y) strong: lines wobbling sideways, the
+// colour smeared to the right by `bleed` (z) and softened, a little noise,
+// and a band of torn noise along the bottom as a tape's head switching.
+fn taped(at: vec2<f32>) -> vec4<f32> {
+    let amount = clamp(it.kind_numbers.y, 0.0, 1.0);
+    let bleed = clamp(it.kind_numbers.z, 0.0, 1.0);
+    let seed = u32(it.linear_size_seed.w);
+    let size = it.linear_size_seed.yz;
+    let line = u32(floor(at.y * size.y));
+    let wobble = sin(at.y * 40.0 + f32(seed % 628u) * 0.01) * 0.0015 * amount;
+    let bottom = smoothstep(0.96, 0.99, at.y);
+    let torn = bottom * (hash(line * 131u ^ seed * 7u) - 0.3) * 0.05 * amount;
+    let base = at + vec2<f32>(wobble + torn, 0.0);
+    // The brightness a little soft, the colour much softer and late.
+    let px = texel().x * scale();
+    var luma_sum = 0.0;
+    for (var i = -2; i <= 2; i++) {
+        let s = light_of(textureSampleLevel(source, smooth_sampler, base + vec2<f32>(f32(i) * px, 0.0), 0.0));
+        luma_sum += luma(max(s.rgb, vec3<f32>(0.0)));
+    }
+    let reach = (2.0 + 14.0 * bleed) * px;
+    var colour = vec3<f32>(0.0);
+    for (var i = 0; i < 8; i++) {
+        let s = light_of(textureSampleLevel(source, smooth_sampler, base - vec2<f32>(f32(i) / 7.0 * reach, 0.0), 0.0));
+        colour += s.rgb;
+    }
+    colour /= 8.0;
+    let y = luma_sum / 5.0;
+    let c = light_of(textureSampleLevel(source, smooth_sampler, base, 0.0));
+    let smeared = colour * (y / max(luma(max(colour, vec3<f32>(0.0))), 0.0001));
+    var rgb = mix(c.rgb, smeared, amount);
+    rgb = mix(rgb, vec3<f32>(luma(max(rgb, vec3<f32>(0.0)))), 0.2 * amount);
+    let noise = hash(u32(at.x * size.x) * 40503u ^ line * 2246822519u ^ seed * 3266489917u) - 0.5;
+    rgb += vec3<f32>(noise * 0.012 * amount + bottom * amount * step(0.6, noise + 0.5) * 0.5);
+    return stored(rgb, c.a);
+}
+
+// 45: an old CRT screen, `amount` (y) strong: the glass bulging by
+// `curve` (z), black past its edge, scanlines and a grid of red, green and
+// blue stripes, darker at the corners, and a faint bar rolling down
+// `roll` (w) of the way.
+fn crt(at: vec2<f32>) -> vec4<f32> {
+    let amount = clamp(it.kind_numbers.y, 0.0, 1.0);
+    let curve = clamp(it.kind_numbers.z, 0.0, 1.0) * amount;
+    let size = it.linear_size_seed.yz;
+    let d = at - vec2<f32>(0.5);
+    let bent = vec2<f32>(0.5) + d * (1.0 + curve * dot(d, d));
+    if any(bent < vec2<f32>(0.0)) || any(bent > vec2<f32>(1.0)) {
+        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+    }
+    let c = light_of(textureSampleLevel(source, smooth_sampler, bent, 0.0));
+    let px = bent * size / max(scale(), 0.5);
+    // Lines three reference pixels apart, and stripes of red, green, blue.
+    let lines = 0.75 + 0.25 * cos(6.2831853 * px.y / 3.0);
+    let stripe = u32(floor(px.x)) % 3u;
+    var mask = vec3<f32>(0.75);
+    if stripe == 0u {
+        mask.r = 1.4;
+    } else if stripe == 1u {
+        mask.g = 1.4;
+    } else {
+        mask.b = 1.4;
+    }
+    var rgb = c.rgb * mix(vec3<f32>(1.0), mask * lines, amount);
+    rgb *= 1.0 - amount * 0.7 * smoothstep(0.3, 0.75, length(d * vec2<f32>(1.0, size.y / size.x) * 1.3));
+    let bar = 1.0 - abs(fract(at.y - it.kind_numbers.w) - 0.5) * 2.0;
+    rgb *= 1.0 + 0.06 * amount * smoothstep(0.85, 1.0, bar);
+    return stored(rgb, c.a);
+}
+
 // A five-pointed star `r` from its middle to its points, its inner corners
 // `inner` of the way: the distance to its edge, below none inside.
 fn star(p_in: vec2<f32>, r: f32, inner: f32) -> f32 {
@@ -877,6 +981,15 @@ fn effect(in: Corner) -> @location(0) vec4<f32> {
     }
     if kind == 41 {
         return covered(in.at);
+    }
+    if kind == 43 {
+        return old_film(in.at);
+    }
+    if kind == 44 {
+        return taped(in.at);
+    }
+    if kind == 45 {
+        return crt(in.at);
     }
     if kind == 42 {
         return textureSampleLevel(source, smooth_sampler, in.at, 0.0) * shaped(in.at);
