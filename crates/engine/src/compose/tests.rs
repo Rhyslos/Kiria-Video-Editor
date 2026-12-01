@@ -174,6 +174,48 @@ fn an_outline_is_drawn_past_the_pictures_place_in_the_frame() {
 }
 
 #[test]
+fn a_blurred_background_fills_a_tall_frame_round_a_wide_picture() {
+    let Some(mut composer) = composer() else {
+        eprintln!("no graphics device here: effects aren't checked");
+        return;
+    };
+    // A white 16:9 picture across the middle of a 9:16 frame.
+    let size = (36, 64);
+    let area = Area::fitted((32, 18), size);
+    let tall = area.size().1;
+    let gap = (size.1 as f32 - tall) / 2.0;
+    let backdrop = |room| render::Effect::Backdrop {
+        blur: 4.0,
+        dim: 0.5,
+        room,
+    };
+    let shown_with = |composer: &mut Composer, room| {
+        let framed = FrameDescription {
+            size,
+            layers: vec![layer(area, vec![backdrop(room)])],
+            steps: vec![Step::Picture(0)],
+        };
+        let composed = composer
+            .compose(&framed, vec![(0, white((32, 18)), None)])
+            .unwrap();
+        light(composer, &composed)
+    };
+    let filled = shown_with(&mut composer, (0.0, (gap + 1.0) * 1080.0 / tall));
+    let at = |x: u32, y: u32| filled[(y * size.0 + x) as usize];
+    assert!(at(18, 32) > 0.99, "the picture itself: {}", at(18, 32));
+    for y in [0, 3, 60, 63] {
+        let v = at(18, y);
+        assert!(
+            (v - 0.5).abs() < 0.05,
+            "a darker copy above and below, at {y}: {v}"
+        );
+    }
+    // Without room it does nothing: black bars as before.
+    let bare = shown_with(&mut composer, (0.0, 0.0));
+    assert!(bare[18] < 0.01, "a bar: {}", bare[18]);
+}
+
+#[test]
 fn a_grade_changes_the_light_of_the_picture() {
     let Some(mut composer) = composer() else {
         eprintln!("no graphics device here: grades aren't checked");

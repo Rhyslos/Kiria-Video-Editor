@@ -238,6 +238,8 @@ fn rich_project() -> Project {
     // A hit flash and a tape rewinding (format 50).
     let (effects, _) = effects.with_added(project::EffectKind::ALL[35]);
     let (effects, _) = effects.with_added(project::EffectKind::ALL[36]);
+    // A blurred background (format 51).
+    let (effects, _) = effects.with_added(project::EffectKind::ALL[37]);
     // Graded on the Color page: warmer and a stop down, its shadows
     // lifted a little towards blue (format 28).
     let mut grade = project::Grade::default();
@@ -1305,6 +1307,19 @@ fn the_current_sample_flashes_and_rewinds() {
 }
 
 #[test]
+fn the_current_sample_has_a_blurred_background() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    assert!(effect_names(&project).contains(&"Blurred background"));
+}
+
+#[test]
+fn version_50_sample_has_no_blurred_background() {
+    let project = file::load(&sample_path(50)).expect("the version 50 sample opens");
+    let names = effect_names(&project);
+    assert!(names.contains(&"Rewind") && !names.contains(&"Blurred background"));
+}
+
+#[test]
 fn version_49_sample_has_no_flash_or_rewind() {
     let project = file::load(&sample_path(49)).expect("the version 49 sample opens");
     let names = effect_names(&project);
@@ -1390,8 +1405,8 @@ fn the_current_sample_has_a_picture_mixed_as_light() {
 fn the_current_sample_has_effects_one_switched_off() {
     let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
     let clip = &project.active().expect("a timeline").video_tracks[0].clips[0];
-    assert_eq!(clip.effects.iter().count(), 36);
-    assert_eq!(clip.effects.applied().count(), 34);
+    assert_eq!(clip.effects.iter().count(), 37);
+    assert_eq!(clip.effects.applied().count(), 35);
     assert!(clip.effects.check().is_ok());
 }
 

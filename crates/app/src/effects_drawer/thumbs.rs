@@ -344,6 +344,17 @@ fn effect(p: &Painter, r: Rect, kind: EffectKind) {
             }
             p.circle_filled(ball, r.height() * 0.16, Color32::from_rgb(240, 196, 92));
         }
+        EffectKind::Backdrop(_) => {
+            // A sharp band across the middle, a soft copy above and below.
+            p.rect_filled(r, 0.0, Color32::from_rgb(70, 90, 120));
+            let band = Rect::from_center_size(r.center(), vec2(r.width(), r.height() * 0.4));
+            p.rect_filled(band, 0.0, Color32::from_rgb(110, 170, 230));
+            p.circle_filled(
+                band.center(),
+                band.height() * 0.3,
+                Color32::from_rgb(240, 196, 92),
+            );
+        }
         EffectKind::Flash(_) => {
             // The scene washed white, brightest at one side.
             p.rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(255, 255, 255, 170));

@@ -191,11 +191,12 @@ pub enum EffectKind {
     Motion(Motion),
     Flash(Flash),
     Rewind(Rewind),
+    Backdrop(Backdrop),
 }
 
 impl EffectKind {
     /// Every kind there is, with its usual settings: what is added.
-    pub const ALL: [EffectKind; 37] = [
+    pub const ALL: [EffectKind; 38] = [
         EffectKind::Vignette(Vignette::USUAL),
         EffectKind::Grain(Grain::USUAL),
         EffectKind::Sharpen(Sharpen::USUAL),
@@ -233,6 +234,7 @@ impl EffectKind {
         EffectKind::Motion(Motion::USUAL),
         EffectKind::Flash(Flash::USUAL),
         EffectKind::Rewind(Rewind::USUAL),
+        EffectKind::Backdrop(Backdrop::USUAL),
     ];
 
     /// Its name, as the interface shows it.
@@ -275,6 +277,7 @@ impl EffectKind {
             EffectKind::Motion(_) => "Motion blur",
             EffectKind::Flash(_) => "Hit flash",
             EffectKind::Rewind(_) => "Rewind",
+            EffectKind::Backdrop(_) => "Blurred background",
         }
     }
 
@@ -341,6 +344,7 @@ impl EffectKind {
             EffectKind::Motion(m) => vec![m.shutter],
             EffectKind::Flash(f) => vec![f.amount, f.length, f.colour.red, f.colour.green, f.colour.blue],
             EffectKind::Rewind(r) => vec![r.amount, r.stamp],
+            EffectKind::Backdrop(b) => vec![b.blur, b.dim],
         }
     }
 
@@ -495,6 +499,10 @@ impl EffectKind {
                 amount: n[0],
                 stamp: n[1],
             }),
+            EffectKind::Backdrop(_) => EffectKind::Backdrop(Backdrop {
+                blur: n[0],
+                dim: n[1],
+            }),
         }
     }
 
@@ -551,6 +559,7 @@ impl EffectKind {
                 shares("Hit flash", &[f.amount, f.length]).and_then(|()| f.colour.check("Hit flash"))
             }
             EffectKind::Rewind(r) => shares("Rewind", &[r.amount, r.stamp]),
+            EffectKind::Backdrop(b) => shares("Blurred background", &[b.blur, b.dim]),
         }
     }
 }
@@ -1316,6 +1325,24 @@ impl Rewind {
     pub fn has_stamp(&self) -> bool {
         self.stamp >= ONE / 2
     }
+}
+
+/// The frame around a picture that doesn't fill it filled with a copy of
+/// the picture enlarged to cover the frame, blurred and darkened: a wide
+/// recording in a tall frame with no black bars (format 51).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Backdrop {
+    /// How blurred: 0 to [`ONE`] (very).
+    pub blur: i32,
+    /// How much darker than the picture: 0 to [`ONE`] (black).
+    pub dim: i32,
+}
+
+impl Backdrop {
+    pub const USUAL: Backdrop = Backdrop {
+        blur: ONE * 6 / 10,
+        dim: ONE / 4,
+    };
 }
 
 /// Where in the picture an effect applies: a box, its left and top edge and
