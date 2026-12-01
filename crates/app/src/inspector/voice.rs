@@ -1,10 +1,11 @@
 //! The inspector's Sound effects section: a sound clip's voice (made to
 //! come through a telephone, a radio or a megaphone, heard from under
-//! water, or a robot's) and its bitcrusher, picked with a click each, one
+//! water, or a robot's), its bitcrusher and a wave through it (chorus,
+//! flanger, phaser, tremolo), picked with a click each, one
 //! `SetClipFx` undo step for the clip and every other sound clip it sets
 //! together (`sound::sound_targets`). Only clips of recordings have them.
 
-use project::clip_fx::{ClipFx, Crush, VoiceStyle};
+use project::clip_fx::{ClipFx, Crush, Modulation, VoiceStyle};
 use project::{Clip, Command, SequenceId};
 use ui_kit::Theme;
 use ui_kit::inspector;
@@ -21,6 +22,17 @@ fn voice_tip(voice: VoiceStyle) -> &'static str {
     }
 }
 
+/// What a wave does, for its button's tooltip.
+fn modulation_tip(modulation: Modulation) -> &'static str {
+    match modulation {
+        Modulation::Off => "No wave through it",
+        Modulation::Chorus => "A few copies a little late and wavering: one voice as several",
+        Modulation::Flanger => "A sweeping whoosh, as a jet flying over",
+        Modulation::Phaser => "A swirl of notches sweeping through the sound",
+        Modulation::Tremolo => "Its volume wobbling five times a second",
+    }
+}
+
 /// Draws the section for `targets` (the sound clips it sets, the first
 /// shown). Returns the undo step a click asked for.
 pub(super) fn section(
@@ -33,13 +45,27 @@ pub(super) fn section(
     let first = files.first()?;
     let fx = &first.fx;
     let mut picked: Option<ClipFx> = None;
-    let summary = match (fx.voice, fx.crush) {
-        (VoiceStyle::Off, Crush::Off) => "None".to_owned(),
-        (voice, Crush::Off) => voice.name().to_owned(),
-        (VoiceStyle::Off, crush) => format!("Lo-fi {}", crush.name().to_lowercase()),
-        (voice, crush) => format!("{}, lo-fi {}", voice.name(), crush.name().to_lowercase()),
+    let mut said: Vec<String> = Vec::new();
+    if fx.voice != VoiceStyle::Off {
+        said.push(fx.voice.name().to_owned());
+    }
+    if fx.crush != Crush::Off {
+        said.push(format!("lo-fi {}", fx.crush.name().to_lowercase()));
+    }
+    if fx.modulation != Modulation::Off {
+        said.push(fx.modulation.name().to_lowercase());
+    }
+    let summary = match said.is_empty() {
+        true => "None".to_owned(),
+        false => {
+            let joined = said.join(", ");
+            let mut letters = joined.chars();
+            letters.next().map_or(String::new(), |first| {
+                first.to_uppercase().chain(letters).collect()
+            })
+        }
     };
-    let changed = fx.voice != VoiceStyle::Off || fx.crush != Crush::Off;
+    let changed = !said.is_empty();
     let clicks = inspector::section(ui, theme, "Sound effects", &summary, changed, |ui| {
         ui.horizontal_wrapped(|ui| {
             inspector::label_cell(ui, theme, "Voice", 86.0);
@@ -69,11 +95,29 @@ pub(super) fn section(
                 }
             }
         });
+        ui.horizontal_wrapped(|ui| {
+            inspector::label_cell(ui, theme, "Wave", 86.0);
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for modulation in Modulation::ALL {
+                if ui
+                    .selectable_label(fx.modulation == modulation, modulation.name())
+                    .on_hover_text(modulation_tip(modulation))
+                    .clicked()
+                    && fx.modulation != modulation
+                {
+                    picked = Some(ClipFx {
+                        modulation,
+                        ..fx.clone()
+                    });
+                }
+            }
+        });
     });
     if clicks.reset {
         picked = Some(ClipFx {
             voice: VoiceStyle::Off,
             crush: Crush::Off,
+            modulation: Modulation::Off,
             ..fx.clone()
         });
     }
@@ -86,6 +130,7 @@ pub(super) fn section(
             fx: Box::new(ClipFx {
                 voice: chosen.voice,
                 crush: chosen.crush,
+                modulation: chosen.modulation,
                 ..c.fx.clone()
             }),
         })

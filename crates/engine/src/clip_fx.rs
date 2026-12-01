@@ -1,4 +1,4 @@
-//! A sound clip's own EQ, clean-up, voice and bitcrusher
+//! A sound clip's own EQ, clean-up, voice, bitcrusher and modulation
 //! (`project::clip_fx`), run by the mixer on the clip's samples as they are
 //! read, before its volume, pan, lines and fades. A clip played at another speed that keeps its pitch is
 //! shifted back here too, after them: read tape-style at its speed, its
@@ -13,6 +13,7 @@
 
 use audio::dsp::cleanup::{LATENCY, NoiseProfile, SpectralGate};
 use audio::dsp::filters::Eq;
+use audio::dsp::modulation::Modulate;
 use audio::dsp::pitch::{Pitch, PitchSettings};
 use audio::dsp::voice::{Crusher, Voice};
 use audio::settings::{TrackSettings, noise_from_project};
@@ -34,6 +35,7 @@ pub(crate) struct Chain {
     pitch: Option<Kept>,
     voice: Voice,
     crusher: Crusher,
+    modulate: Modulate,
     /// The timeline sample (at the mixer's rate) the next sample out is.
     next: i64,
     left: Vec<f32>,
@@ -60,6 +62,7 @@ impl Chain {
             pitch: pitch_for(rate, clip),
             voice: Voice::new(rate as f32, clip.fx.voice),
             crusher: Crusher::new(clip.fx.crush),
+            modulate: Modulate::new(rate as f32, clip.fx.modulation),
             next,
             left: Vec::new(),
             right: Vec::new(),
@@ -90,6 +93,7 @@ impl Chain {
         }
         self.voice.process(&mut self.left, &mut self.right);
         self.crusher.process(&mut self.left, &mut self.right);
+        self.modulate.process(&mut self.left, &mut self.right);
         if let Some(kept) = &mut self.pitch {
             kept.shift.process(&mut self.left, &mut self.right);
         }
@@ -132,6 +136,9 @@ impl Chain {
         }
         if self.crusher.crush() != clip.fx.crush {
             self.crusher.set(clip.fx.crush);
+        }
+        if self.modulate.kind() != clip.fx.modulation {
+            self.modulate.set(clip.fx.modulation);
         }
         self.fx = clip.fx.clone();
         true

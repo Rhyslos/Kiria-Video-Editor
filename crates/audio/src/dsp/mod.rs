@@ -13,6 +13,7 @@
 //! - [`character`]: distortion (drive, radio, phone).
 //! - [`space`]: echo and reverb.
 //! - [`pitch`]: pitch shift.
+//! - [`modulation`]: a clip's chorus, flanger, phaser or tremolo.
 //! - [`voice`]: a clip's voice (telephone, radio, megaphone, under water, robot) and bitcrusher.
 
 pub mod bands;
@@ -26,6 +27,7 @@ pub mod level;
 pub mod limiter;
 pub mod lines;
 pub mod loudness;
+pub mod modulation;
 pub mod pitch;
 pub mod space;
 pub mod voice;
