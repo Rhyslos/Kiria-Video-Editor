@@ -118,6 +118,9 @@ pub struct Inspector {
     /// "Black bars" in Crop: the clip whose bars to find and cut away.
     /// The page takes it and looks on a worker.
     pub find_bars: Option<ClipId>,
+    /// "Fill and follow the action" in Transform: the clip to reframe.
+    /// The page takes it and looks on a worker.
+    pub reframe: Option<ClipId>,
     /// How long the Animate section's presets last.
     animation_length: animation::Length,
 }
@@ -504,6 +507,9 @@ impl Inspector {
             }
             if edit.asks.find_bars {
                 self.find_bars = Some(clip.id);
+            }
+            if edit.asks.reframe {
+                self.reframe = Some(clip.id);
             }
             if let Some(share) = edit.asks.seek {
                 let (first, end) = (at.rate.frame_at(clip.start), at.rate.frame_at(clip.end()));

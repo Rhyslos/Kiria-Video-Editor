@@ -42,6 +42,7 @@ pub mod output;
 pub mod playback;
 pub mod preview;
 pub mod record;
+pub mod reframe;
 pub mod scope;
 pub mod silence;
 pub mod source;
