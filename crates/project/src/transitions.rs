@@ -43,6 +43,32 @@ pub enum TransitionKind {
     LumaFade,
     /// Both pictures break up in glitches, the cut in the middle of them.
     Glitch,
+    /// The last washes out to white, then the next comes in from it
+    /// (format 53).
+    DipToWhite,
+    /// The last blurs away as the next comes in out of a blur (format 53).
+    BlurDissolve,
+    /// The next picture is uncovered by a circle growing from the middle
+    /// (format 53).
+    Iris,
+    /// The next picture is uncovered by a hand sweeping round from the
+    /// top, as a clock's (format 53).
+    ClockWipe,
+    /// The next picture is uncovered in ten strips, as blinds opening
+    /// (format 53).
+    Blinds,
+    /// The next picture is uncovered from the middle out to both sides,
+    /// as doors opening (format 53).
+    BarnDoors,
+    /// The next picture is uncovered by a star growing from the middle
+    /// (format 53).
+    Star,
+    /// The next picture is uncovered by a heart growing from the middle
+    /// (format 53).
+    Heart,
+    /// The next picture is uncovered by a diamond growing from the middle
+    /// (format 53).
+    Diamond,
     /// Sound (format 46): out and in on quarter sines, so the loudness
     /// holds through the cut between two different sounds.
     Crossfade,
@@ -56,7 +82,7 @@ pub enum TransitionKind {
 }
 
 impl TransitionKind {
-    pub const ALL: [TransitionKind; 10] = [
+    pub const ALL: [TransitionKind; 19] = [
         TransitionKind::Dissolve,
         TransitionKind::DipToBlack,
         TransitionKind::Wipe,
@@ -67,6 +93,15 @@ impl TransitionKind {
         TransitionKind::WhipPan,
         TransitionKind::LumaFade,
         TransitionKind::Glitch,
+        TransitionKind::DipToWhite,
+        TransitionKind::BlurDissolve,
+        TransitionKind::Iris,
+        TransitionKind::ClockWipe,
+        TransitionKind::Blinds,
+        TransitionKind::BarnDoors,
+        TransitionKind::Star,
+        TransitionKind::Heart,
+        TransitionKind::Diamond,
     ];
 
     /// The sound crossfades, in the order offered.
@@ -122,6 +157,15 @@ impl TransitionKind {
             TransitionKind::WhipPan => "Whip pan",
             TransitionKind::LumaFade => "Luma fade",
             TransitionKind::Glitch => "Glitch",
+            TransitionKind::DipToWhite => "Dip to white",
+            TransitionKind::BlurDissolve => "Blur dissolve",
+            TransitionKind::Iris => "Iris",
+            TransitionKind::ClockWipe => "Clock wipe",
+            TransitionKind::Blinds => "Blinds",
+            TransitionKind::BarnDoors => "Barn doors",
+            TransitionKind::Star => "Star",
+            TransitionKind::Heart => "Heart",
+            TransitionKind::Diamond => "Diamond",
             TransitionKind::Crossfade => "Crossfade",
             TransitionKind::CrossfadeStraight => "Straight crossfade",
             TransitionKind::CrossfadeSmooth => "Smooth crossfade",

@@ -57,6 +57,13 @@ struct Change {
     glitch: f64,
     /// Coming in brightest first, this far: `None` when it all shows.
     reveal: Option<f64>,
+    /// Shown only inside a shape this far grown (`render::Effect::Shape`'s
+    /// shape and how far): `None` when it all shows.
+    shape: Option<(u32, f64)>,
+    /// Washed white this much, 0-1.
+    wash: f64,
+    /// Blurred this many reference pixels.
+    blur: f64,
 }
 
 impl Change {
@@ -69,6 +76,9 @@ impl Change {
         smear: 0.0,
         glitch: 0.0,
         reveal: None,
+        shape: None,
+        wash: 0.0,
+        blur: 0.0,
     };
 
     fn applied(&self, mut look: Look) -> Look {
@@ -103,6 +113,24 @@ impl Change {
             });
             passes.push(render::Effect::Split {
                 offset: ((12.0 * self.glitch) as f32, 0.0),
+            });
+        }
+        if self.blur > 0.5 {
+            passes.push(render::Effect::Blur {
+                radius: self.blur as f32,
+                spot: render::Spot::WHOLE,
+            });
+        }
+        if self.wash > 0.0 {
+            passes.push(render::Effect::Wash {
+                amount: self.wash as f32,
+                colour: [1.0, 1.0, 1.0],
+            });
+        }
+        if let Some((shape, done)) = self.shape {
+            passes.push(render::Effect::Shape {
+                shape,
+                done: done as f32,
             });
         }
         if let Some(done) = self.reveal {
@@ -236,6 +264,67 @@ fn looks(kind: TransitionKind, done: f64) -> (Option<Change>, Option<Change>) {
                 ..Change::NONE
             }),
         ),
+        // Washing out to white by the middle, then in from it.
+        TransitionKind::DipToWhite if done < 0.5 => (
+            some(Change {
+                wash: ease(2.0 * done),
+                ..Change::NONE
+            }),
+            None,
+        ),
+        TransitionKind::DipToWhite => (
+            None,
+            some(Change {
+                wash: 1.0 - ease(2.0 * done - 1.0),
+                ..Change::NONE
+            }),
+        ),
+        // The last blurring away under the next, which sharpens as it
+        // comes in.
+        TransitionKind::BlurDissolve => (
+            some(Change {
+                blur: 60.0 * ease(done),
+                ..Change::NONE
+            }),
+            some(Change {
+                opacity: ease(done),
+                blur: 60.0 * (1.0 - ease(done)),
+                ..Change::NONE
+            }),
+        ),
+        TransitionKind::Iris
+        | TransitionKind::ClockWipe
+        | TransitionKind::Blinds
+        | TransitionKind::BarnDoors
+        | TransitionKind::Star
+        | TransitionKind::Heart
+        | TransitionKind::Diamond => {
+            let shape = match kind {
+                TransitionKind::Iris => 0,
+                TransitionKind::ClockWipe => 1,
+                TransitionKind::Blinds => 2,
+                TransitionKind::BarnDoors => 3,
+                TransitionKind::Star => 4,
+                TransitionKind::Heart => 5,
+                _ => 6,
+            };
+            let grown = match kind {
+                // A clock's hand and blinds move evenly.
+                TransitionKind::ClockWipe | TransitionKind::Blinds => done,
+                _ => ease(done),
+            };
+            if grown <= 0.0 {
+                (some(Change::NONE), None)
+            } else {
+                (
+                    some(Change::NONE),
+                    some(Change {
+                        shape: Some((shape, grown)),
+                        ..Change::NONE
+                    }),
+                )
+            }
+        }
         // Glitching up to the cut in the middle, and down from it.
         TransitionKind::Glitch => {
             let glitch = 1.0 - (2.0 * done - 1.0).abs();
@@ -387,6 +476,56 @@ mod tests {
         assert_eq!(from.expect("seen").passes(7).len(), 2, "glitch and split");
         let (from, to) = looks(TransitionKind::Glitch, 0.6);
         assert_eq!((from, to.map(|c| c.glitch > 0.7)), (None, Some(true)));
+    }
+
+    #[test]
+    fn shape_wipes_uncover_the_next_picture_inside_a_growing_shape() {
+        for (kind, shape) in [
+            (TransitionKind::Iris, 0),
+            (TransitionKind::ClockWipe, 1),
+            (TransitionKind::Blinds, 2),
+            (TransitionKind::BarnDoors, 3),
+            (TransitionKind::Star, 4),
+            (TransitionKind::Heart, 5),
+            (TransitionKind::Diamond, 6),
+        ] {
+            assert_eq!(looks(kind, 0.0).1, None, "{kind:?}: nothing of it yet");
+            let (from, to) = looks(kind, 0.5);
+            assert_eq!(from, Some(Change::NONE));
+            let passes = to.expect("seen").passes(0);
+            assert!(
+                matches!(passes[..], [render::Effect::Shape { shape: s, done }] if s == shape && done > 0.0 && done < 1.0),
+                "{kind:?}: {passes:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_dip_to_white_washes_one_picture_at_a_time() {
+        let (from, to) = looks(TransitionKind::DipToWhite, 0.25);
+        assert_eq!(to, None);
+        assert!(matches!(
+            from.expect("seen").passes(0)[..],
+            [render::Effect::Wash { amount, .. }] if (amount - 0.5).abs() < 1e-6
+        ));
+        let (from, to) = looks(TransitionKind::DipToWhite, 0.5);
+        assert_eq!(
+            (from, to.map(|c| c.wash)),
+            (None, Some(1.0)),
+            "all white at the cut"
+        );
+        let (from, to) = looks(TransitionKind::DipToWhite, 1.0);
+        assert_eq!(from, None);
+        assert!(to.expect("seen").passes(0).is_empty(), "clear by the end");
+    }
+
+    #[test]
+    fn a_blur_dissolve_blurs_the_last_away_and_the_next_in() {
+        let (from, to) = looks(TransitionKind::BlurDissolve, 0.5);
+        let (from, to) = (from.expect("seen"), to.expect("seen"));
+        assert!(from.blur > 20.0 && to.blur > 20.0 && (to.opacity - 0.5).abs() < 1e-9);
+        let (_, to) = looks(TransitionKind::BlurDissolve, 1.0);
+        assert!(to.expect("seen").passes(0).is_empty(), "sharp by the end");
     }
 
     #[test]

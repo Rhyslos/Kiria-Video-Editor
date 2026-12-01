@@ -409,6 +409,19 @@ fn rich_project() -> Project {
         }),
         ..clip(third_shot, 0)
     });
+    // A fourth uncovered by a growing star (format 53).
+    let fourth_shot = p.allocate_id();
+    short.video_tracks[0].clips.push_back(Clip {
+        start: Time::seconds(9),
+        source_in: Time::seconds(80),
+        duration: Time::seconds(1),
+        link: None,
+        transition: Some(project::Transition {
+            kind: project::TransitionKind::Star,
+            length: Time::from_ratio(1, 2).expect("half a second"),
+        }),
+        ..clip(fourth_shot, 0)
+    });
     // Its sound: two parts of the game sound, crossfaded on a smooth
     // curve across their cut (format 46).
     let (sound_one, sound_two) = (p.allocate_id(), p.allocate_id());
@@ -1225,6 +1238,37 @@ fn the_current_sample_has_a_dissolve() {
     assert_eq!(across.done, 0.5);
     let whip = project::transitions::across(track, Time::seconds(7)).expect("a whip pan at the next cut");
     assert_eq!(whip.kind, project::TransitionKind::WhipPan);
+}
+
+#[test]
+fn the_current_sample_has_a_star_wipe() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    let short = project
+        .sequences
+        .iter()
+        .find(|s| s.name == "Short cut")
+        .expect("the second timeline");
+    let star =
+        project::transitions::across(&short.video_tracks[0], Time::seconds(9)).expect("a star at the cut");
+    assert_eq!(star.kind, project::TransitionKind::Star);
+}
+
+#[test]
+fn version_52_sample_has_no_shape_wipes() {
+    let project = file::load(&sample_path(52)).expect("the version 52 sample opens");
+    let kinds: Vec<project::TransitionKind> = project
+        .sequences
+        .iter()
+        .flat_map(|s| s.video_tracks.iter())
+        .flat_map(|t| t.clips.iter())
+        .filter_map(|c| c.transition.map(|t| t.kind))
+        .collect();
+    assert!(kinds.contains(&project::TransitionKind::WhipPan));
+    assert!(
+        kinds
+            .iter()
+            .all(|k| !matches!(k, project::TransitionKind::Star | project::TransitionKind::Heart))
+    );
 }
 
 #[test]
