@@ -14,8 +14,7 @@ use ui_kit::keyframe::KeyClicks;
 use super::keyframes::{KeyTable, over_time};
 use super::look::{
     CROP, EITHER_WAY, EXPOSURE, PERCENT_FULL, SIZE, TURN, Values, colour_summary, crop_summary,
-    crop_to_shape, cropped_size, cropped_to_fit, fill_percent, fitted, in_corner, in_half, pixels, short,
-    transform_summary,
+    crop_to_shape, cropped_size, fill_percent, fitted, in_corner, in_half, pixels, short, transform_summary,
 };
 
 /// The numbers each picture section holds: what its Reset puts back, and
@@ -56,6 +55,9 @@ pub(super) struct Asks {
     pub(super) find_bars: bool,
     /// The timeline made this size, the picture fitted to it again.
     pub(super) timeline_to: Option<(u32, u32)>,
+    /// Crop to a shape: this crop (shares of each side), the part left
+    /// fitted, and the timeline that shape too when it has the picture's.
+    pub(super) reshape: Option<[f64; 4]>,
     /// A number's curve was clicked: the playhead there (0-1 of the clip).
     pub(super) seek: Option<f32>,
 }
@@ -263,8 +265,6 @@ pub(super) fn picture_sections(
             }
             // One click: the black bars cut away, or a shape, the part left
             // as large as fits the frame.
-            let now = values.look(frame, &before);
-            let mut placed = None;
             ui.horizontal_wrapped(|ui| {
                 inspector::label_cell(ui, theme, "Crop to", 86.0);
                 ui.spacing_mut().item_spacing.x = 4.0;
@@ -281,17 +281,23 @@ pub(super) fn picture_sections(
                         .on_hover_text(format!("Cuts the picture to {label}, the same off both sides"))
                         .clicked()
                     {
-                        placed = Some(cropped_to_fit(&now, picture, crop_to_shape(picture, shape), frame));
+                        asks.reshape = Some(crop_to_shape(picture, shape));
                     }
                 }
             });
-            if let Some(look) = placed {
-                *values = Values::of(&look, frame);
-                touched.changed = true;
-            }
             // The timeline the shape of what is left, when it isn't.
             if before.is_cropped() {
                 let left = cropped_size(&before, picture);
+                ui.horizontal(|ui| {
+                    inspector::label_cell(ui, theme, "Size left", 86.0);
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} × {} of {} × {}",
+                            left.0, left.1, picture.0, picture.1
+                        ))
+                        .color(theme.text_secondary),
+                    );
+                });
                 let shapes_differ = (f64::from(left.0) / f64::from(left.1.max(1))
                     - f64::from(frame.0) / f64::from(frame.1.max(1)))
                 .abs()

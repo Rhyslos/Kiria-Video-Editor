@@ -38,7 +38,7 @@ mod speed;
 mod title;
 mod transition;
 
-pub use look::{cropped_to_fit, fitted};
+pub use look::{cropped, fitted};
 
 use keyframes::KeyTable;
 use look::Values;
@@ -507,6 +507,12 @@ impl Inspector {
                 let last = (end - 1).max(first);
                 let frame = first + ((last - first) as f64 * f64::from(share)).round() as i64;
                 self.seek = Some(at.rate.frame_start(frame));
+            }
+            if let Some(crop) = edit.asks.reshape
+                && let Some(seq) = at.project.sequence(at.sequence)
+            {
+                let (command, _) = look::cropped(seq, at.picture, crop, &[(clip.id, at.moment, before)]);
+                blend.push(command);
             }
             if let Some(size) = edit.asks.timeline_to
                 && let Some(seq) = at.project.sequence(at.sequence)

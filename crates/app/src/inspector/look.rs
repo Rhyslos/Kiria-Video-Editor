@@ -65,8 +65,10 @@ pub(super) const PERCENT_FULL: Number = Number {
     suffix: " %",
     usual: 100.0,
 };
+/// A side's crop: up to half the picture, so the short slider moves in
+/// steps small enough to set by hand (Shift for finer still).
 pub(super) const CROP: Number = Number {
-    range: (0.0, 99.0),
+    range: (0.0, 50.0),
     per_point: 0.2,
     decimals: 1,
     suffix: " %",
@@ -273,6 +275,67 @@ pub(crate) fn crop_to_shape(picture: (u32, u32), (wide, high): (u32, u32)) -> [f
     }
 }
 
+/// Whether a timeline of `frame` has the shape of a picture of `picture`
+/// (the recording set it): then cutting the picture's shape changes the
+/// timeline's too, so the export has no bars either.
+pub fn timeline_follows(frame: (u32, u32), picture: (u32, u32)) -> bool {
+    let shape = |(w, h): (u32, u32)| f64::from(w) / f64::from(h.max(1));
+    (shape(frame) / shape(picture) - 1.0).abs() < 0.01
+}
+
+/// The size in pixels `crop` (shares of each side) leaves of a picture of
+/// `picture`'s size, both sides even.
+pub fn size_left(picture: (u32, u32), crop: [f64; 4]) -> (u32, u32) {
+    let [left, top, right, bottom] = crop;
+    let even = |side: u32, kept: f64| (((f64::from(side) * kept).round() as u32).max(2) + 1) & !1;
+    (
+        even(picture.0, 1.0 - left - right),
+        even(picture.1, 1.0 - top - bottom),
+    )
+}
+
+/// One undo step that cuts `crop` (shares of each side) off the pictures
+/// of `clips` (each with the moment and the look to start from), the part
+/// left as large as fits. When the timeline has the picture's shape it
+/// becomes the size left too (what [`timeline_follows`] says), and that
+/// size is given back.
+pub fn cropped(
+    seq: &project::Sequence,
+    picture: (u32, u32),
+    crop: [f64; 4],
+    clips: &[(project::ClipId, project::Time, Look)],
+) -> (project::Command, Option<(u32, u32)>) {
+    use project::Command;
+    let frame = (seq.settings.width, seq.settings.height);
+    let resized = timeline_follows(frame, picture)
+        .then(|| size_left(picture, crop))
+        .filter(|s| *s != frame);
+    let fitted_in = resized.unwrap_or(frame);
+    let mut steps: Vec<Command> = resized
+        .map(|(width, height)| Command::SetSettings {
+            sequence: seq.id,
+            settings: project::SequenceSettings {
+                width,
+                height,
+                ..seq.settings
+            },
+        })
+        .into_iter()
+        .collect();
+    steps.extend(clips.iter().map(|(clip, at, look)| Command::SetLookAt {
+        sequence: seq.id,
+        clip: *clip,
+        at: *at,
+        look: cropped_to_fit(look, picture, crop, fitted_in),
+    }));
+    let command = if steps.len() == 1 {
+        steps.remove(0)
+    } else {
+        Command::Steps(steps)
+    };
+    (command, resized)
+}
+
 /// The size in pixels of what `look`'s crop leaves of a picture of
 /// `picture`'s size, both sides even.
 pub(crate) fn cropped_size(look: &Look, picture: (u32, u32)) -> (u32, u32) {
@@ -383,6 +446,53 @@ mod tests {
         let filled = cropped_to_fit(&Look::PLAIN, picture, crop, (2560, 1440));
         assert!((f64::from(filled.scale) / ONE_F - 3440.0 / 2560.0).abs() < 1e-5);
         assert_eq!((filled.x, filled.y), (0, 0));
+    }
+
+    #[test]
+    fn cutting_the_bars_off_a_recording_that_set_the_timeline_reshapes_the_timeline() {
+        // A 3440×1440 timeline from a recording with a 2560 game in it.
+        let mut project = project::Project::new("T", project::SequenceSettings::GAME_CLIP);
+        let id = project.active_sequence;
+        let seq = project.sequences.iter_mut().find(|s| s.id == id).unwrap();
+        seq.settings.width = 3440;
+        seq.settings.height = 1440;
+        let seq = project.sequence(id).unwrap();
+        let crop = [440.0 / 3440.0, 0.0, 440.0 / 3440.0, 0.0];
+        let clip = project::ClipId(7);
+        let (command, resized) = cropped(
+            seq,
+            (3440, 1440),
+            crop,
+            &[(clip, project::Time::ZERO, Look::PLAIN)],
+        );
+        assert_eq!(resized, Some((2560, 1440)));
+        let project::Command::Steps(steps) = command else {
+            panic!("the timeline and the clip in one step");
+        };
+        let project::Command::SetSettings { settings, .. } = &steps[0] else {
+            panic!("the timeline first");
+        };
+        assert_eq!((settings.width, settings.height), (2560, 1440));
+        let project::Command::SetLookAt { look, .. } = &steps[1] else {
+            panic!("then the clip");
+        };
+        // The part left fills the new frame exactly.
+        assert!((f64::from(look.scale) / ONE_F - 3440.0 / 2560.0).abs() < 1e-5);
+        assert_eq!(cropped_size(look, (3440, 1440)), (2560, 1440));
+
+        // On a timeline of another shape: only the clip, fitted.
+        let mut other = project.clone();
+        let seq = other.sequences.iter_mut().find(|s| s.id == id).unwrap();
+        seq.settings.width = 1920;
+        seq.settings.height = 1080;
+        let (command, resized) = cropped(
+            other.sequence(id).unwrap(),
+            (3440, 1440),
+            crop,
+            &[(clip, project::Time::ZERO, Look::PLAIN)],
+        );
+        assert_eq!(resized, None);
+        assert!(matches!(command, project::Command::SetLookAt { .. }));
     }
 
     #[test]
