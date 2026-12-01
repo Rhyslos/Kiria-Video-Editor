@@ -151,6 +151,12 @@ fn about(kind: &EffectKind) -> (&'static str, &'static str) {
             "Fills a tall frame round a wide picture with a blurred copy of it",
         ),
         EffectKind::Pulse(_) => ("Gaming", "Punches in and flashes on every beat of the music"),
+        EffectKind::OldFilm(_) => ("Stylise", "An old film: faded, flickering, scratched and dusty"),
+        EffectKind::Tape(_) => (
+            "Stylise",
+            "A video tape: colour smeared sideways, soft and wobbly",
+        ),
+        EffectKind::Crt(_) => ("Stylise", "An old TV: bulging glass, scanlines and a colour grid"),
         EffectKind::Smear(_) => ("Blur and censor", "Smeared one way, as something moving fast"),
         EffectKind::Radial(_) => ("Blur and censor", "Smeared towards a point, as zooming in fast"),
     }

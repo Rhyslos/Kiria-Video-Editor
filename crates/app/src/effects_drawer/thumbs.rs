@@ -355,6 +355,55 @@ fn effect(p: &Painter, r: Rect, kind: EffectKind) {
                 Color32::from_rgb(240, 196, 92),
             );
         }
+        EffectKind::OldFilm(_) => {
+            p.rect_filled(r, 0.0, Color32::from_rgb(150, 120, 85));
+            p.circle_filled(
+                at(r, 0.5, 0.45),
+                r.height() * 0.22,
+                Color32::from_rgb(200, 170, 125),
+            );
+            for x in [0.3, 0.72] {
+                p.line_segment(
+                    [at(r, x, 0.0), at(r, x, 1.0)],
+                    Stroke::new(1.0, Color32::from_rgb(235, 220, 190)),
+                );
+            }
+            p.circle_filled(at(r, 0.2, 0.7), 1.5, Color32::from_rgb(40, 30, 20));
+        }
+        EffectKind::Tape(_) => {
+            scene(p, r, SKY, GROUND);
+            // Colour smeared to the right of a shape.
+            p.rect_filled(
+                Rect::from_min_max(at(r, 0.35, 0.3), at(r, 0.7, 0.7)),
+                0.0,
+                Color32::from_rgba_unmultiplied(255, 60, 60, 90),
+            );
+            p.rect_filled(
+                Rect::from_min_max(at(r, 0.3, 0.3), at(r, 0.55, 0.7)),
+                0.0,
+                Color32::from_rgb(230, 230, 230),
+            );
+            p.rect_filled(
+                Rect::from_min_max(at(r, 0.0, 0.88), at(r, 1.0, 0.96)),
+                0.0,
+                Color32::from_white_alpha(120),
+            );
+        }
+        EffectKind::Crt(_) => {
+            p.rect_filled(r, 0.0, Color32::BLACK);
+            let screen = r.shrink(3.0);
+            p.rect_filled(screen, screen.height() * 0.2, Color32::from_rgb(60, 110, 90));
+            for i in 0..8 {
+                let y = screen.top() + screen.height() * i as f32 / 8.0;
+                p.line_segment(
+                    [
+                        egui::pos2(screen.left() + 2.0, y),
+                        egui::pos2(screen.right() - 2.0, y),
+                    ],
+                    Stroke::new(1.0, Color32::from_black_alpha(90)),
+                );
+            }
+        }
         EffectKind::Pulse(_) => {
             // Rings going out from a bright middle, as a beat.
             for (i, alpha) in [(1.0, 200u8), (2.0, 120), (3.0, 60)] {

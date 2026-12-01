@@ -822,6 +822,23 @@ fn effect_passes(clip: &Clip, at: Time) -> Vec<render::Effect> {
                 dim: fraction(b.dim),
                 room: (0.0, 0.0),
             },
+            project::EffectKind::OldFilm(f) => render::Effect::OldFilm {
+                amount: fraction(f.amount),
+                wear: fraction(f.wear),
+                flicker: fraction(f.flicker),
+                seed,
+            },
+            project::EffectKind::Tape(t) => render::Effect::Tape {
+                amount: fraction(t.amount),
+                bleed: fraction(t.bleed),
+                seed,
+            },
+            project::EffectKind::Crt(c) => render::Effect::Crt {
+                amount: fraction(c.amount),
+                curve: fraction(c.curve),
+                // A bar rolls down every four seconds.
+                roll: (since / 4.0).fract() as f32,
+            },
             project::EffectKind::Pulse(p) => render::Effect::Move {
                 scale: 1.0 + 0.25 * fraction(p.zoom) * fraction(p.beat),
                 fixed: (0.5, 0.5),

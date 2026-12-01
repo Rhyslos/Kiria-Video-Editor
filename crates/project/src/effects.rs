@@ -193,11 +193,14 @@ pub enum EffectKind {
     Rewind(Rewind),
     Backdrop(Backdrop),
     Pulse(Pulse),
+    OldFilm(OldFilm),
+    Tape(Tape),
+    Crt(Crt),
 }
 
 impl EffectKind {
     /// Every kind there is, with its usual settings: what is added.
-    pub const ALL: [EffectKind; 39] = [
+    pub const ALL: [EffectKind; 42] = [
         EffectKind::Vignette(Vignette::USUAL),
         EffectKind::Grain(Grain::USUAL),
         EffectKind::Sharpen(Sharpen::USUAL),
@@ -237,6 +240,9 @@ impl EffectKind {
         EffectKind::Rewind(Rewind::USUAL),
         EffectKind::Backdrop(Backdrop::USUAL),
         EffectKind::Pulse(Pulse::USUAL),
+        EffectKind::OldFilm(OldFilm::USUAL),
+        EffectKind::Tape(Tape::USUAL),
+        EffectKind::Crt(Crt::USUAL),
     ];
 
     /// Its name, as the interface shows it.
@@ -281,6 +287,9 @@ impl EffectKind {
             EffectKind::Rewind(_) => "Rewind",
             EffectKind::Backdrop(_) => "Blurred background",
             EffectKind::Pulse(_) => "Beat pulse",
+            EffectKind::OldFilm(_) => "Old film",
+            EffectKind::Tape(_) => "Video tape",
+            EffectKind::Crt(_) => "CRT screen",
         }
     }
 
@@ -349,6 +358,9 @@ impl EffectKind {
             EffectKind::Rewind(r) => vec![r.amount, r.stamp],
             EffectKind::Backdrop(b) => vec![b.blur, b.dim],
             EffectKind::Pulse(p) => vec![p.zoom, p.flash, p.beat],
+            EffectKind::OldFilm(f) => vec![f.amount, f.wear, f.flicker],
+            EffectKind::Tape(t) => vec![t.amount, t.bleed],
+            EffectKind::Crt(c) => vec![c.amount, c.curve],
         }
     }
 
@@ -512,6 +524,19 @@ impl EffectKind {
                 flash: n[1],
                 beat: n[2],
             }),
+            EffectKind::OldFilm(_) => EffectKind::OldFilm(OldFilm {
+                amount: n[0],
+                wear: n[1],
+                flicker: n[2],
+            }),
+            EffectKind::Tape(_) => EffectKind::Tape(Tape {
+                amount: n[0],
+                bleed: n[1],
+            }),
+            EffectKind::Crt(_) => EffectKind::Crt(Crt {
+                amount: n[0],
+                curve: n[1],
+            }),
         }
     }
 
@@ -570,6 +595,9 @@ impl EffectKind {
             EffectKind::Rewind(r) => shares("Rewind", &[r.amount, r.stamp]),
             EffectKind::Backdrop(b) => shares("Blurred background", &[b.blur, b.dim]),
             EffectKind::Pulse(p) => shares("Beat pulse", &[p.zoom, p.flash, p.beat]),
+            EffectKind::OldFilm(f) => shares("Old film", &[f.amount, f.wear, f.flicker]),
+            EffectKind::Tape(t) => shares("Video tape", &[t.amount, t.bleed]),
+            EffectKind::Crt(c) => shares("CRT screen", &[c.amount, c.curve]),
         }
     }
 }
@@ -1383,6 +1411,61 @@ impl Pulse {
     pub fn fall(spacing: f64) -> f64 {
         (spacing * 0.6).min(0.2)
     }
+}
+
+/// The picture as an old film: faded warm, flickering, the frame weaving a
+/// little, with scratches and dust (format 54).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OldFilm {
+    /// How old: 0 to [`ONE`].
+    pub amount: i32,
+    /// How many scratches and specks of dust: 0 to [`ONE`].
+    pub wear: i32,
+    /// How much its brightness flickers: 0 to [`ONE`].
+    pub flicker: i32,
+}
+
+impl OldFilm {
+    pub const USUAL: OldFilm = OldFilm {
+        amount: ONE * 8 / 10,
+        wear: ONE / 2,
+        flicker: ONE / 2,
+    };
+}
+
+/// The picture as a video tape: its colour smeared sideways and soft,
+/// lines wobbling, a band of noise along the bottom (format 54).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tape {
+    /// How worn: 0 to [`ONE`].
+    pub amount: i32,
+    /// How far its colour smears: 0 to [`ONE`].
+    pub bleed: i32,
+}
+
+impl Tape {
+    pub const USUAL: Tape = Tape {
+        amount: ONE * 7 / 10,
+        bleed: ONE / 2,
+    };
+}
+
+/// The picture on an old CRT screen: bulging glass, scanlines and a grid
+/// of red, green and blue, dark corners and a faint rolling bar (format
+/// 54).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Crt {
+    /// How strong: 0 to [`ONE`].
+    pub amount: i32,
+    /// How much the glass bulges: 0 (flat) to [`ONE`].
+    pub curve: i32,
+}
+
+impl Crt {
+    pub const USUAL: Crt = Crt {
+        amount: ONE * 7 / 10,
+        curve: ONE / 2,
+    };
 }
 
 /// Where in the picture an effect applies: a box, its left and top edge and

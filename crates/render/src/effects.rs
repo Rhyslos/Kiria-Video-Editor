@@ -147,6 +147,23 @@ pub enum Effect {
     /// round from the top, 2 ten blinds opening, 3 two doors opening from
     /// the middle, 4 a five-pointed star, 5 a heart, 6 a diamond.
     Shape { shape: u32, done: f32 },
+    /// As an old film, `amount` 0-1: faded warm, flickering by `flicker`
+    /// (0-1), its frame weaving a little, with scratches and dust as many
+    /// as `wear` (0-1); `seed` picks the frame's.
+    OldFilm {
+        amount: f32,
+        wear: f32,
+        flicker: f32,
+        seed: u32,
+    },
+    /// As a video tape, `amount` 0-1: its colour smeared sideways by
+    /// `bleed` (0-1), soft, lines wobbling and a band of noise along the
+    /// bottom; `seed` picks the frame's.
+    Tape { amount: f32, bleed: f32, seed: u32 },
+    /// As an old CRT screen, `amount` 0-1: its glass bulging by `curve`
+    /// (0-1), the corners dark, scanlines and a grid of red, green and
+    /// blue, and a faint bar rolling down, `roll` (0-1) of the way.
+    Crt { amount: f32, curve: f32, roll: f32 },
     /// Washed with `colour` (light) by `amount` 0-1: a flash.
     Wash { amount: f32, colour: [f32; 3] },
     /// As a tape being rewound, `amount` 0-1: lines jittering sideways, a
@@ -482,6 +499,20 @@ enum Pass {
         stamp: bool,
         roll: f32,
     },
+    OldFilm {
+        amount: f32,
+        wear: f32,
+        flicker: f32,
+    },
+    Tape {
+        amount: f32,
+        bleed: f32,
+    },
+    Crt {
+        amount: f32,
+        curve: f32,
+        roll: f32,
+    },
 }
 
 impl Pass {
@@ -543,6 +574,13 @@ impl Pass {
             Pass::Wash { amount, .. } => [39.0, amount, 0.0, 0.0],
             Pass::Cover { dim, .. } => [41.0, dim, 0.0, 0.0],
             Pass::Shape { shape, done } => [42.0, shape as f32, done, 0.0],
+            Pass::OldFilm {
+                amount,
+                wear,
+                flicker,
+            } => [43.0, amount, wear, flicker],
+            Pass::Tape { amount, bleed } => [44.0, amount, bleed, 0.0],
+            Pass::Crt { amount, curve, roll } => [45.0, amount, curve, roll],
             Pass::Rewind { amount, stamp, roll } => [40.0, amount, roll, if stamp { 1.0 } else { 0.0 }],
         }
     }
@@ -956,6 +994,28 @@ impl Effects {
                     let over = pass(encoder, (&now, Some(&d)), size, Pass::Over, 0);
                     done.extend([cover, a, b, c, d]);
                     over
+                }
+                Effect::OldFilm {
+                    amount,
+                    wear,
+                    flicker,
+                    seed,
+                } => pass(
+                    encoder,
+                    (&now, None),
+                    size,
+                    Pass::OldFilm {
+                        amount,
+                        wear,
+                        flicker,
+                    },
+                    seed,
+                ),
+                Effect::Tape { amount, bleed, seed } => {
+                    pass(encoder, (&now, None), size, Pass::Tape { amount, bleed }, seed)
+                }
+                Effect::Crt { amount, curve, roll } => {
+                    pass(encoder, (&now, None), size, Pass::Crt { amount, curve, roll }, 0)
                 }
                 Effect::Shape { shape, done } => {
                     pass(encoder, (&now, None), size, Pass::Shape { shape, done }, 0)

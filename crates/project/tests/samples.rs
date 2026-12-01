@@ -242,6 +242,10 @@ fn rich_project() -> Project {
     let (effects, _) = effects.with_added(project::EffectKind::ALL[37]);
     // A beat pulse (format 52).
     let (effects, _) = effects.with_added(project::EffectKind::ALL[38]);
+    // An old film, a video tape and a CRT screen (format 54).
+    let (effects, _) = effects.with_added(project::EffectKind::ALL[39]);
+    let (effects, _) = effects.with_added(project::EffectKind::ALL[40]);
+    let (effects, _) = effects.with_added(project::EffectKind::ALL[41]);
     // Graded on the Color page: warmer and a stop down, its shadows
     // lifted a little towards blue (format 28).
     let mut grade = project::Grade::default();
@@ -1365,6 +1369,22 @@ fn the_current_sample_pulses_on_the_beat() {
 }
 
 #[test]
+fn the_current_sample_looks_retro() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    let names = effect_names(&project);
+    for name in ["Old film", "Video tape", "CRT screen"] {
+        assert!(names.contains(&name), "{name}");
+    }
+}
+
+#[test]
+fn version_53_sample_has_no_retro_effects() {
+    let project = file::load(&sample_path(53)).expect("the version 53 sample opens");
+    let names = effect_names(&project);
+    assert!(names.contains(&"Beat pulse") && !names.contains(&"Old film"));
+}
+
+#[test]
 fn version_51_sample_has_no_beat_pulse() {
     let project = file::load(&sample_path(51)).expect("the version 51 sample opens");
     let names = effect_names(&project);
@@ -1464,8 +1484,8 @@ fn the_current_sample_has_a_picture_mixed_as_light() {
 fn the_current_sample_has_effects_one_switched_off() {
     let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
     let clip = &project.active().expect("a timeline").video_tracks[0].clips[0];
-    assert_eq!(clip.effects.iter().count(), 38);
-    assert_eq!(clip.effects.applied().count(), 36);
+    assert_eq!(clip.effects.iter().count(), 41);
+    assert_eq!(clip.effects.applied().count(), 39);
     assert!(clip.effects.check().is_ok());
 }
 
