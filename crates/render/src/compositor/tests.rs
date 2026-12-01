@@ -1800,3 +1800,69 @@ fn blend_modes_mix_with_what_is_below_as_light() {
         out.at(8, 8)
     );
 }
+
+#[test]
+fn a_flash_washes_the_picture_with_its_colour() {
+    let Some(gpu) = gpu() else { return };
+    let size = (16, 8);
+    let wash = |amount| {
+        with_effects(
+            &gpu,
+            Working::Linear,
+            size,
+            |_, _| 60,
+            &[crate::Effect::Wash {
+                amount,
+                colour: [1.0, 0.0, 0.0],
+            }],
+        )
+    };
+    let plain = with_effects(&gpu, Working::Linear, size, |_, _| 60, &[]);
+    assert_eq!(wash(0.0).at(8, 4), plain.at(8, 4), "none leaves it");
+    assert!(
+        near(wash(1.0).at(8, 4), [255, 0, 0], 1),
+        "all of it is the colour"
+    );
+    let half = wash(0.5).at(8, 4);
+    assert!(
+        half[0] > plain.at(8, 4)[0] && half[1] < plain.at(8, 4)[1],
+        "{half:?}"
+    );
+}
+
+#[test]
+fn a_rewind_jitters_lines_and_stamps_its_corner() {
+    let Some(gpu) = gpu() else { return };
+    let size = (192, 108);
+    let stripes = |x: u32, _| if (x / 4).is_multiple_of(2) { 200 } else { 40 };
+    let rewind = |stamp, seed| {
+        with_effects(
+            &gpu,
+            Working::Linear,
+            size,
+            stripes,
+            &[crate::Effect::Rewind {
+                amount: 1.0,
+                stamp,
+                roll: 0.5,
+                seed,
+            }],
+        )
+    };
+    let plain = with_effects(&gpu, Working::Linear, size, stripes, &[]);
+    let once = rewind(false, 3);
+    assert_ne!(reds(&once), reds(&plain), "the lines move");
+    assert_eq!(
+        reds(&once),
+        reds(&rewind(false, 3)),
+        "the same for the same frame"
+    );
+    assert_ne!(reds(&once), reds(&rewind(false, 4)), "new every frame");
+    // The ◀◀: white near the top left, away from the stripes' own white.
+    let stamped = rewind(true, 3);
+    let corner: Vec<[u8; 4]> = (5..16)
+        .flat_map(|x| (7..11).map(move |y| (x, y)))
+        .map(|(x, y)| stamped.at(x, y))
+        .collect();
+    assert!(corner.iter().any(|c| near(*c, [255, 255, 255], 2)), "{corner:?}");
+}

@@ -73,7 +73,8 @@ impl Item {
 pub const RECENT: usize = 5;
 
 /// The groups, in the order shown.
-const GROUPS: [&str; 7] = [
+const GROUPS: [&str; 8] = [
+    "Gaming",
     "Motion",
     "Frame",
     "Keying",
@@ -134,6 +135,8 @@ fn about(kind: &EffectKind) -> (&'static str, &'static str) {
             "White streaks rushing in, as in an anime fight",
         ),
         EffectKind::Impact(_) => ("Light and action", "Stark black and white for the frame of a hit"),
+        EffectKind::Flash(_) => ("Gaming", "A flash of colour as a hit lands, fading out"),
+        EffectKind::Rewind(_) => ("Gaming", "A tape rewinding: jittering lines, noise, and ◀◀"),
         EffectKind::Smear(_) => ("Blur and censor", "Smeared one way, as something moving fast"),
         EffectKind::Radial(_) => ("Blur and censor", "Smeared towards a point, as zooming in fast"),
     }
