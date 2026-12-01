@@ -839,6 +839,35 @@ fn effect_passes(clip: &Clip, at: Time) -> Vec<render::Effect> {
                 // A bar rolls down every four seconds.
                 roll: (since / 4.0).fract() as f32,
             },
+            project::EffectKind::Cartoon(c) => render::Effect::Cartoon {
+                amount: fraction(c.amount),
+                ink: fraction(c.ink),
+            },
+            project::EffectKind::Neon(n) => render::Effect::Neon {
+                amount: fraction(n.amount),
+                width: fraction(n.width),
+            },
+            project::EffectKind::Thermal(a) => render::Effect::Heat {
+                amount: fraction(a.amount),
+                night: false,
+                seed,
+            },
+            project::EffectKind::Night(a) => render::Effect::Heat {
+                amount: fraction(a.amount),
+                night: true,
+                seed,
+            },
+            project::EffectKind::Gradient(g) => render::Effect::Gradient {
+                amount: fraction(g.amount),
+                shadows: paint(g.shadows),
+                middle: paint(g.middle),
+                highlights: paint(g.highlights),
+            },
+            project::EffectKind::Pop(p) => render::Effect::Pop {
+                amount: fraction(p.amount),
+                hue: fraction(p.hue),
+                width: 0.25 * fraction(p.width),
+            },
             project::EffectKind::Pulse(p) => render::Effect::Move {
                 scale: 1.0 + 0.25 * fraction(p.zoom) * fraction(p.beat),
                 fixed: (0.5, 0.5),

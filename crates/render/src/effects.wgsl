@@ -712,6 +712,137 @@ fn crt(at: vec2<f32>) -> vec4<f32> {
     return stored(rgb, c.a);
 }
 
+// The brightness as shown at `at`, 0 to 1.
+fn shown_at(at: vec2<f32>) -> f32 {
+    let c = light_of(textureSampleLevel(source, smooth_sampler, at, 0.0));
+    return pow(clamp(luma(max(c.rgb, vec3<f32>(0.0))), 0.0, 1.0), 1.0 / 2.4);
+}
+
+// How much the brightness as shown changes across `at`, `step` apart
+// (a Sobel filter): 0 on a flat colour, about 1 on a hard edge.
+fn edge_at(at: vec2<f32>, step: vec2<f32>) -> f32 {
+    let tl = shown_at(at + vec2<f32>(-step.x, -step.y));
+    let t = shown_at(at + vec2<f32>(0.0, -step.y));
+    let tr = shown_at(at + vec2<f32>(step.x, -step.y));
+    let l = shown_at(at + vec2<f32>(-step.x, 0.0));
+    let r = shown_at(at + vec2<f32>(step.x, 0.0));
+    let bl = shown_at(at + vec2<f32>(-step.x, step.y));
+    let b = shown_at(at + vec2<f32>(0.0, step.y));
+    let br = shown_at(at + vec2<f32>(step.x, step.y));
+    let gx = (tr + 2.0 * r + br) - (tl + 2.0 * l + bl);
+    let gy = (bl + 2.0 * b + br) - (tl + 2.0 * t + tr);
+    return length(vec2<f32>(gx, gy)) * 0.25;
+}
+
+// 46: a cartoon, `amount` (y) strong: the picture smoothed, its lightness
+// in five flat bands with its colours a little stronger, and dark ink
+// along its edges `ink` (z) thick.
+fn cartoon(at: vec2<f32>) -> vec4<f32> {
+    let amount = clamp(it.kind_numbers.y, 0.0, 1.0);
+    let ink = clamp(it.kind_numbers.z, 0.0, 1.0);
+    let step = texel() * max(scale() * (1.0 + 2.5 * ink), 1.0);
+    let c = light_of(textureSampleLevel(source, smooth_sampler, at, 0.0));
+    var soft = c.rgb;
+    for (var i = 0; i < 4; i++) {
+        let a = f32(i) * 1.5707963 + 0.785;
+        soft += light_of(textureSampleLevel(source, smooth_sampler, at + vec2<f32>(cos(a), sin(a)) * step * 1.5, 0.0)).rgb;
+    }
+    soft /= 5.0;
+    let shown = pow(clamp(soft, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(1.0 / 2.4));
+    let light = max(shown.r, max(shown.g, shown.b));
+    let banded = floor(light * 5.0 + 0.5) / 5.0;
+    let grey = vec3<f32>(luma(shown));
+    let stronger = clamp(grey + (shown - grey) * 1.3, vec3<f32>(0.0), vec3<f32>(1.0));
+    let flat = stronger * banded / max(light, 0.0001);
+    let lined = clamp(edge_at(at, step) * 3.0 - 0.25, 0.0, 1.0);
+    let toon = pow(clamp(flat, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(2.4)) * (1.0 - lined);
+    return stored(mix(c.rgb, toon, amount), c.a);
+}
+
+// 47: its edges glowing in their own colours on black, `amount` (y)
+// strong, `width` (z) wide: a sharp edge and a softer one wider out.
+fn neon(at: vec2<f32>) -> vec4<f32> {
+    let amount = clamp(it.kind_numbers.y, 0.0, 1.0);
+    let width = clamp(it.kind_numbers.z, 0.0, 1.0);
+    let step = texel() * max(scale() * (1.0 + 3.0 * width), 1.0);
+    let c = light_of(textureSampleLevel(source, smooth_sampler, at, 0.0));
+    let edge = clamp(edge_at(at, step) * 3.0, 0.0, 1.0) + 0.5 * clamp(edge_at(at, step * 3.0) * 2.0, 0.0, 1.0);
+    // Its colour at full strength, as a glowing tube's.
+    let most = max(c.r, max(c.g, c.b));
+    let hue = select(vec3<f32>(1.0), c.rgb / max(most, 0.0001), most > 0.001);
+    let glowing = pow(hue, vec3<f32>(2.0)) * edge * 2.0;
+    return stored(mix(c.rgb, glowing, amount), c.a);
+}
+
+// 48: as a heat camera: brightness as shown from dark blue through purple,
+// red and yellow to white; or (`night`, z) as night vision: green, brighter,
+// with noise new each frame and dark round the edge. Mixed in by `amount` (y).
+fn heat(p: vec4<f32>, at: vec2<f32>) -> vec3<f32> {
+    let amount = clamp(it.kind_numbers.y, 0.0, 1.0);
+    let v = pow(clamp(luma(max(p.rgb, vec3<f32>(0.0))), 0.0, 1.0), 1.0 / 2.4);
+    var to = vec3<f32>(0.0);
+    if it.kind_numbers.z > 0.5 {
+        let size = it.linear_size_seed.yz;
+        let seed = u32(it.linear_size_seed.w);
+        let noise = hash(u32(at.x * size.x) * 73856093u ^ u32(at.y * size.y) * 19349663u ^ seed * 83492791u) - 0.5;
+        let lit = clamp(v * 1.6 + noise * 0.15, 0.0, 1.0);
+        let d = (at - vec2<f32>(0.5)) * vec2<f32>(size.x / size.y, 1.0);
+        let round = 1.0 - smoothstep(0.42, 0.55, length(d));
+        to = pow(vec3<f32>(0.15, 1.0, 0.25) * lit * round, vec3<f32>(2.4));
+    } else {
+        let stops = array<vec3<f32>, 6>(
+            vec3<f32>(0.0, 0.0, 0.15),
+            vec3<f32>(0.25, 0.0, 0.55),
+            vec3<f32>(0.8, 0.0, 0.45),
+            vec3<f32>(1.0, 0.35, 0.0),
+            vec3<f32>(1.0, 0.85, 0.0),
+            vec3<f32>(1.0, 1.0, 1.0),
+        );
+        let x = v * 5.0;
+        let i = min(u32(floor(x)), 4u);
+        let shown = mix(stops[i], stops[i + 1u], x - f32(i));
+        to = pow(shown, vec3<f32>(2.4));
+    }
+    return mix(p.rgb, to, amount);
+}
+
+// 49: brightness as shown made colours: the paint colour at the darkest,
+// the spot's (a second colour) half way and the first limit row's at the
+// brightest, all light; mixed in by `amount` (y).
+fn gradient_map(p: vec4<f32>) -> vec3<f32> {
+    let v = pow(clamp(luma(max(p.rgb, vec3<f32>(0.0))), 0.0, 1.0), 1.0 / 2.4);
+    let low = pow(max(it.paint.rgb, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.4));
+    let mid = pow(max(it.spot.rgb, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.4));
+    let high = pow(max(it.limits[0].rgb, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.4));
+    let shown = select(mix(mid, high, v * 2.0 - 1.0), mix(low, mid, v * 2.0), v < 0.5);
+    return mix(p.rgb, pow(shown, vec3<f32>(2.4)), clamp(it.kind_numbers.y, 0.0, 1.0));
+}
+
+// 50: grey but for colours whose hue is within `width` (w) of `hue` (z),
+// both 0-1 round from red, softly at the edge of the range; colours with
+// little colour in them go grey too. Mixed in by `amount` (y).
+fn popped(p: vec4<f32>) -> vec3<f32> {
+    let c = pow(clamp(p.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(1.0 / 2.4));
+    let most = max(c.r, max(c.g, c.b));
+    let least = min(c.r, min(c.g, c.b));
+    let chroma = most - least;
+    var h = 0.0;
+    if chroma > 0.0001 {
+        if most == c.r {
+            h = fract(((c.g - c.b) / chroma) / 6.0 + 1.0);
+        } else if most == c.g {
+            h = ((c.b - c.r) / chroma + 2.0) / 6.0;
+        } else {
+            h = ((c.r - c.g) / chroma + 4.0) / 6.0;
+        }
+    }
+    let away = abs(fract(h - it.kind_numbers.z + 0.5) - 0.5);
+    let width = max(it.kind_numbers.w, 0.001);
+    let kept = (1.0 - smoothstep(width, width * 1.5 + 0.02, away)) * smoothstep(0.05, 0.2, chroma / max(most, 0.0001));
+    let grey = vec3<f32>(luma(max(p.rgb, vec3<f32>(0.0))));
+    return mix(p.rgb, mix(grey, p.rgb, kept), clamp(it.kind_numbers.y, 0.0, 1.0));
+}
+
 // A five-pointed star `r` from its middle to its points, its inner corners
 // `inner` of the way: the distance to its edge, below none inside.
 fn star(p_in: vec2<f32>, r: f32, inner: f32) -> f32 {
@@ -985,6 +1116,12 @@ fn effect(in: Corner) -> @location(0) vec4<f32> {
     if kind == 43 {
         return old_film(in.at);
     }
+    if kind == 46 {
+        return cartoon(in.at);
+    }
+    if kind == 47 {
+        return neon(in.at);
+    }
     if kind == 44 {
         return taped(in.at);
     }
@@ -1043,6 +1180,9 @@ fn effect(in: Corner) -> @location(0) vec4<f32> {
         case 19, 20, 21, 22: { rgb = looked(p, kind); }
         case 30, 31, 32: { rgb = printed(p, in.at, kind); }
         case 33, 34, 35, 36: { rgb = lit(p, in.at, kind); }
+        case 48: { rgb = heat(p, in.at); }
+        case 49: { rgb = gradient_map(p); }
+        case 50: { rgb = popped(p); }
         case 39: { rgb = mix(p.rgb, it.paint.rgb, clamp(it.kind_numbers.y, 0.0, 1.0)); }
         default: {}
     }

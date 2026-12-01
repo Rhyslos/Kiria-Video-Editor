@@ -157,6 +157,18 @@ fn about(kind: &EffectKind) -> (&'static str, &'static str) {
             "A video tape: colour smeared sideways, soft and wobbly",
         ),
         EffectKind::Crt(_) => ("Stylise", "An old TV: bulging glass, scanlines and a colour grid"),
+        EffectKind::Cartoon(_) => (
+            "Stylise",
+            "Flat bands of colour with dark ink lines, as a cartoon",
+        ),
+        EffectKind::Neon(_) => ("Stylise", "Its edges glowing in their own colours on black"),
+        EffectKind::Thermal(_) => ("Colour", "As a heat camera: cold blue to hot white"),
+        EffectKind::Night(_) => (
+            "Colour",
+            "Night vision: bright green, grainy, dark round the edge",
+        ),
+        EffectKind::Gradient(_) => ("Colour", "Its brightness in three colours of your choice"),
+        EffectKind::Pop(_) => ("Colour", "Grey but for one colour, which stays"),
         EffectKind::Smear(_) => ("Blur and censor", "Smeared one way, as something moving fast"),
         EffectKind::Radial(_) => ("Blur and censor", "Smeared towards a point, as zooming in fast"),
     }
