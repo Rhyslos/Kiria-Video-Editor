@@ -763,11 +763,7 @@ pub fn keyframe_marks(clip: &project::Clip, rate: project::Rate) -> Vec<ui_kit::
 
 /// The ways a value goes on from a keyframe, as keyframe marks' menus
 /// offer them (in `Ease::ALL` order).
-pub const EASES: [&str; 3] = [
-    project::Ease::ALL[0].label(),
-    project::Ease::ALL[1].label(),
-    project::Ease::ALL[2].label(),
-];
+pub const EASES: [&str; project::Ease::ALL.len()] = project::Ease::labels(project::Ease::ALL);
 
 /// The undo step for keyframe marks of `clip` (frame starts, in seconds on
 /// the timeline) that were dragged or picked something for in their menu.

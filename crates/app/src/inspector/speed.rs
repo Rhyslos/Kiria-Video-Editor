@@ -6,7 +6,7 @@
 //!   for the picture's numbers: a click adds a speed keyframe at the
 //!   playhead (the first one makes the speed change over time) or removes
 //!   the one there, a right-click on a filled one says how the speed goes
-//!   on to the next (linear, hold, smooth), and the arrows move the
+//!   on to the next (linear, hold, smooth, ease in, ease out), and the arrows move the
 //!   playhead to the previous or next one. With a ramp, the buttons set
 //!   the speed at the playhead (a keyframe there). The two ramp buttons
 //!   make one in a click, starting at the playhead: ease into slow motion
@@ -81,7 +81,7 @@ fn body(ui: &mut egui::Ui, theme: &Theme, it: &Subject<'_>, keys: &RampKeys, ask
     let small = |text: String| egui::RichText::new(text).color(theme.muted).size(12.0);
 
     // The speed at the playhead, with its keyframe control.
-    let eases = Ease::ALL.map(Ease::label);
+    let eases = Ease::labels(Ease::SPEED);
     let mut clicks = KeyClicks::default();
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new("Speed").color(theme.text_secondary));
@@ -319,7 +319,7 @@ pub struct RampKeys {
     /// playhead's, inside the clip.
     before: Option<i64>,
     after: Option<i64>,
-    /// The ease of the keyframe at the playhead, as an index of `Ease::ALL`.
+    /// The ease of the keyframe at the playhead, as an index of `Ease::SPEED`.
     ease: Option<usize>,
     /// The playhead is on the clip, so keyframes can be added and removed.
     can: bool,
@@ -367,7 +367,7 @@ pub fn ramp_keys(it: &Subject<'_>) -> RampKeys {
         },
         before: frames.iter().rev().find(|f| **f < frame).copied(),
         after: frames.iter().find(|f| **f > frame).copied(),
-        ease: at.and_then(|k| Ease::ALL.iter().position(|e| *e == k.ease)),
+        ease: at.and_then(|k| Ease::SPEED.iter().position(|e| *e == k.ease)),
         can,
     }
 }
@@ -393,7 +393,7 @@ fn answer_keys(it: &Subject<'_>, keys: &RampKeys, clicks: &KeyClicks, now: Speed
             }
         }
     }
-    if let Some(ease) = clicks.ease.and_then(|i| Ease::ALL.get(i)) {
+    if let Some(ease) = clicks.ease.and_then(|i| Ease::SPEED.get(i)) {
         let mut ramp = clip.ramp.clone();
         if ramp.set_ease(near, *ease) {
             asked.commands.push(set_ramp(it, ramp));

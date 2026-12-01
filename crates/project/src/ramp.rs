@@ -139,11 +139,7 @@ impl Ramp {
         let (n0, d0) = parts(before.speed);
         let (n1, d1) = parts(after.speed);
         let u = share(x - flicks(before.at), flicks(after.at) - flicks(before.at));
-        let shape = match before.ease {
-            Ease::Hold => 0,
-            Ease::Linear => u,
-            Ease::Smooth => smooth(u),
-        };
+        let shape = before.ease.for_speed().shape(u.max(0) as u128);
         // (n0/d0 + (n1/d1 - n0/d0) * shape) in thousandths.
         let num = n0 * d1 * SHARE_ONE + (n1 * d0 - n0 * d1) * shape;
         let thousandths = div_round(num * 1000, d0 * d1 * SHARE_ONE).clamp(1, i128::from(u32::MAX));
@@ -164,10 +160,12 @@ impl Ramp {
         };
         let (a, b) = (before.at.as_secs_f64(), after.at.as_secs_f64());
         let u = ((at - a) / (b - a).max(1e-12)).clamp(0.0, 1.0);
-        let shape = match before.ease {
+        let shape = match before.ease.for_speed() {
             Ease::Hold => 0.0,
             Ease::Linear => u,
-            Ease::Smooth => u * u * (3.0 - 2.0 * u),
+            Ease::In => u * u * u,
+            Ease::Out => 1.0 - (1.0 - u).powi(3),
+            _ => u * u * (3.0 - 2.0 * u),
         };
         before.speed.as_f64() + (after.speed.as_f64() - before.speed.as_f64()) * shape
     }
@@ -240,11 +238,14 @@ impl Ramp {
             let x = x.min(to) - from;
             let u = x / length;
             let (v0, v1) = (a.speed.as_f64(), b.speed.as_f64());
-            let part = match a.ease {
-                Ease::Hold => v0 * x,
-                Ease::Linear => v0 * x + (v1 - v0) * length * u * u / 2.0,
-                Ease::Smooth => v0 * x + (v1 - v0) * length * (u * u * u - u * u * u * u / 2.0),
+            let area = match a.ease.for_speed() {
+                Ease::Hold => 0.0,
+                Ease::Linear => u * u / 2.0,
+                Ease::In => u.powi(4) / 4.0,
+                Ease::Out => u - (1.0 - (1.0 - u).powi(4)) / 4.0,
+                _ => u * u * u - u * u * u * u / 2.0,
             };
+            let part = v0 * x + (v1 - v0) * length * area;
             total += part;
             if x + from < to {
                 return total;
@@ -398,8 +399,10 @@ fn constant(speed: Speed, length: i128) -> i128 {
 /// (`length` flicks long), to the nearest flick. The speed is
 /// `v0 + (v1 - v0) * shape(u)` with `u = x / length`; added up, that is
 /// `v0 * x + (v1 - v0) * length * area(u)`, where `area` is `u² / 2` for
-/// linear and `u³ - u⁴ / 2` for smooth. `u` is a fixed-point share, so the
-/// whole stretch (`u` = 1) is exact: `(v0 + v1) / 2 * length`.
+/// linear, `u³ - u⁴ / 2` for smooth, `u⁴ / 4` for ease in and
+/// `u - (1 - (1 - u)⁴) / 4` for ease out. `u` is a fixed-point share, so the
+/// whole stretch (`u` = 1) is exact: `(v0 + v1) / 2 * length` for linear
+/// and smooth.
 fn stretch(a: &SpeedKey, b: &SpeedKey, x: i128, length: i128) -> i128 {
     if a.ease == Ease::Hold || a.speed == b.speed || length <= 0 {
         return constant(a.speed, x);
@@ -407,14 +410,20 @@ fn stretch(a: &SpeedKey, b: &SpeedKey, x: i128, length: i128) -> i128 {
     let (n0, d0) = parts(a.speed);
     let (n1, d1) = parts(b.speed);
     let u = share(x, length);
-    let area = match a.ease {
-        Ease::Smooth => {
+    let fourth = |v: i128| {
+        let v2 = v * v / SHARE_ONE;
+        v2 * v2 / SHARE_ONE
+    };
+    let area = match a.ease.for_speed() {
+        Ease::Linear => u * u / SHARE_ONE / 2,
+        Ease::In => fourth(u) / 4,
+        Ease::Out => u - (SHARE_ONE - fourth(SHARE_ONE - u)) / 4,
+        _ => {
             let u2 = u * u / SHARE_ONE;
             let u3 = u2 * u / SHARE_ONE;
             let u4 = u3 * u / SHARE_ONE;
             u3 - u4 / 2
         }
-        _ => u * u / SHARE_ONE / 2,
     };
     // Over the common denominator d0 * d1 * SHARE_ONE. With speeds of at
     // most MOST_PARTS parts and lengths within MOST_FLICKS, every product
@@ -433,12 +442,6 @@ fn share(x: i128, length: i128) -> i128 {
         return SHARE_ONE;
     }
     x.saturating_mul(SHARE_ONE) / length
-}
-
-/// Slow, faster, slow: 3u² - 2u³, in [`SHARE_ONE`]ths.
-fn smooth(u: i128) -> i128 {
-    let squared = u * u / SHARE_ONE;
-    squared * (3 * SHARE_ONE - 2 * u) / SHARE_ONE
 }
 
 #[cfg(test)]
@@ -527,6 +530,39 @@ mod tests {
         assert_eq!(smooth.speed_at(Time::ZERO), Some(speed(1, 1)));
         assert_eq!(smooth.speed_at(Time::seconds(3)), Some(speed(1, 4)));
         assert!((smooth.speed_at_f64(0.5) - 0.625).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_ramp_easing_in_or_out_adds_up_as_its_float_version_does() {
+        for ease in [Ease::In, Ease::Out] {
+            let ramp = Ramp::new([
+                key(Time::ZERO, speed(1, 1), ease),
+                key(Time::seconds(1), speed(1, 4), Ease::Linear),
+            ]);
+            let mut last = Time::ZERO - Time::seconds(1);
+            for tenth in 0..=15 {
+                let at = Time::from_ratio(tenth, 10).unwrap();
+                let played = ramp.source_offset(at);
+                assert!(played >= last, "{ease:?} goes back at {tenth}");
+                last = played;
+                let float = ramp.source_offset_f64(at.as_secs_f64());
+                assert!((played.as_secs_f64() - float).abs() < 1e-6, "{ease:?} at {tenth}");
+                let speed_float = ramp.speed_at_f64(at.as_secs_f64());
+                let speed_whole = ramp.speed_at(at).unwrap().as_f64();
+                assert!((speed_float - speed_whole).abs() < 1e-3, "{ease:?} at {tenth}");
+            }
+        }
+        // Easing in keeps the full speed longer: ahead of easing out.
+        let ahead = |ease| {
+            Ramp::new([
+                key(Time::ZERO, speed(1, 1), ease),
+                key(Time::seconds(1), speed(1, 4), Ease::Linear),
+            ])
+            .source_offset(Time::seconds(1))
+        };
+        assert!(ahead(Ease::In) > ahead(Ease::Out));
+        // A bouncing speed is a smooth one.
+        assert_eq!(ahead(Ease::Bounce), ahead(Ease::Smooth));
     }
 
     #[test]

@@ -222,7 +222,7 @@ impl Show {
 }
 
 /// The eases a keyframe can have, as the control offers them.
-const EASES: [&str; 3] = [Ease::ALL[0].label(), Ease::ALL[1].label(), Ease::ALL[2].label()];
+const EASES: [&str; Ease::ALL.len()] = Ease::labels(Ease::ALL);
 
 /// The section for `at.clip`'s effects as `shown` (with a drag in progress).
 pub fn section(ui: &mut egui::Ui, theme: &Theme, sequence: SequenceId, at: At<'_>, shown: &Effects) -> Asked {

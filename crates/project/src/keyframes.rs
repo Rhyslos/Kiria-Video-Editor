@@ -166,10 +166,33 @@ pub enum Ease {
     Hold,
     /// Starting and arriving gently (slow, faster, slow).
     Smooth,
+    /// Starting slowly and arriving at speed (format 49).
+    In,
+    /// Starting at speed and arriving gently (format 49).
+    Out,
+    /// Arriving, then bouncing back a little three times, as a dropped
+    /// ball does, never past the next value (format 49).
+    Bounce,
+    /// Going past the next value and springing back and forth around it
+    /// until it settles (format 49).
+    Elastic,
 }
 
 impl Ease {
-    pub const ALL: [Ease; 3] = [Ease::Linear, Ease::Hold, Ease::Smooth];
+    pub const ALL: [Ease; 7] = [
+        Ease::Linear,
+        Ease::Hold,
+        Ease::Smooth,
+        Ease::In,
+        Ease::Out,
+        Ease::Bounce,
+        Ease::Elastic,
+    ];
+
+    /// Those a speed keyframe can have: a speed bouncing or springing
+    /// would play the file back and forth, so [`Ease::for_speed`] makes
+    /// those smooth.
+    pub const SPEED: [Ease; 5] = [Ease::Linear, Ease::Hold, Ease::Smooth, Ease::In, Ease::Out];
 
     /// Its name in the interface.
     pub const fn label(self) -> &'static str {
@@ -177,6 +200,51 @@ impl Ease {
             Ease::Linear => "Linear",
             Ease::Hold => "Hold",
             Ease::Smooth => "Smooth",
+            Ease::In => "Ease in",
+            Ease::Out => "Ease out",
+            Ease::Bounce => "Bounce",
+            Ease::Elastic => "Elastic",
+        }
+    }
+
+    /// The names of `eases`, in their order, for a menu.
+    pub const fn labels<const N: usize>(eases: [Ease; N]) -> [&'static str; N] {
+        let mut names = [""; N];
+        let mut i = 0;
+        while i < N {
+            names[i] = eases[i].label();
+            i += 1;
+        }
+        names
+    }
+
+    /// The ease a speed keyframe takes for this one: itself, or Smooth for
+    /// one that would go past the next value or back ([`Ease::SPEED`]).
+    pub const fn for_speed(self) -> Ease {
+        match self {
+            Ease::Bounce | Ease::Elastic => Ease::Smooth,
+            other => other,
+        }
+    }
+
+    /// How far along the way from one keyframe to the next the value is,
+    /// `share` ([`SHARE_ONE`]ths) of the time through: in whole numbers,
+    /// so preview and export agree. Elastic goes past one.
+    pub fn shape(self, share: u128) -> i128 {
+        let s = share.min(SHARE_ONE);
+        let one = SHARE_ONE as i128;
+        let si = s as i128;
+        match self {
+            Ease::Hold => 0,
+            Ease::Linear => si,
+            Ease::Smooth => smooth(s) as i128,
+            Ease::In => si * si / one * si / one,
+            Ease::Out => {
+                let rest = one - si;
+                one - rest * rest / one * rest / one
+            }
+            Ease::Bounce => bounce(si),
+            Ease::Elastic => elastic(s),
         }
     }
 }
@@ -428,12 +496,7 @@ pub fn value_at(keys: &[Keyframe], at: Time) -> Option<i32> {
     let Some(after) = keys.get(next) else {
         return Some(before.value);
     };
-    let share = share(at - before.at, after.at - before.at);
-    let share = match before.ease {
-        Ease::Hold => 0,
-        Ease::Linear => share,
-        Ease::Smooth => smooth(share),
-    };
+    let share = before.ease.shape(share(at - before.at, after.at - before.at));
     Some(between(before.value, after.value, share))
 }
 
@@ -466,11 +529,61 @@ fn smooth(s: u128) -> u128 {
     squared * (3 * SHARE_ONE - 2 * s) / SHARE_ONE
 }
 
-/// From `a` to `b`, `share` of the way ([`SHARE_ONE`]ths), to the nearest
-/// whole number.
-fn between(a: i32, b: i32, share: u128) -> i32 {
+/// A ball dropped onto the next value: four arcs, each a quarter as high
+/// as the one before, in [`SHARE_ONE`]ths (the arcs are parabolas through
+/// whole sixteenths and elevenths, so this is exact).
+fn bounce(s: i128) -> i128 {
+    let one = SHARE_ONE as i128;
+    // 7.5625 (t - c)² + h, with t and c in elevenths of 4: the arcs end at
+    // 4/11, 8/11, 10/11 and 1 of the way.
+    let arc = |middle_44ths: i128, height_64ths: i128| {
+        let d = s - middle_44ths * one / 44;
+        121 * d / 16 * d / one + height_64ths * one / 64
+    };
+    if s < 16 * one / 44 {
+        arc(0, 0)
+    } else if s < 32 * one / 44 {
+        arc(24, 48)
+    } else if s < 40 * one / 44 {
+        arc(36, 60)
+    } else {
+        arc(42, 63).min(one)
+    }
+}
+
+/// A spring settling on the next value: `2^(-10s) sin((10s - 0.75) 2π/3) + 1`
+/// at 129 points, in 2^20ths, worked out once (so every machine has the
+/// same numbers) and followed in straight lines between.
+const ELASTIC: [i32; 129] = [
+    0, 68540, 157567, 262480, 378700, 501803, 627625, 752355, 872600, 985445, 1088480, 1179818, 1258095,
+    1322453, 1372514, 1408338, 1430382, 1439441, 1436593, 1423140, 1400549, 1370392, 1334293, 1293875,
+    1250717, 1206312, 1162035, 1119117, 1078623, 1041441, 1008277, 979648, 955894, 937181, 923517, 914768,
+    910675, 910874, 914921, 922305, 932478, 944867, 958897, 974005, 989657, 1005357, 1020659, 1035174,
+    1048576, 1060602, 1071056, 1079806, 1086780, 1091966, 1095401, 1097168, 1097389, 1096217, 1093827,
+    1090411, 1086172, 1081311, 1076030, 1070521, 1064960, 1059510, 1054313, 1049487, 1045132, 1041320,
+    1038104, 1035511, 1033552, 1032215, 1031476, 1031292, 1031613, 1032377, 1033518, 1034964, 1036645,
+    1038487, 1040424, 1042392, 1044330, 1046190, 1047925, 1049500, 1050888, 1052069, 1053030, 1053767,
+    1054283, 1054586, 1054689, 1054609, 1054369, 1053990, 1053498, 1052919, 1052277, 1051597, 1050901,
+    1050212, 1049548, 1048925, 1048356, 1047851, 1047419, 1047063, 1046786, 1046589, 1046467, 1046417,
+    1046432, 1046507, 1046632, 1046798, 1046998, 1047221, 1047459, 1047705, 1047949, 1048186, 1048410,
+    1048615, 1048799, 1048957, 1048576,
+];
+
+fn elastic(s: u128) -> i128 {
+    let steps = (ELASTIC.len() - 1) as u128;
+    let place = s.min(SHARE_ONE) * steps;
+    let index = (place / SHARE_ONE) as usize;
+    let rest = (place % SHARE_ONE) as i128;
+    let at = |i: usize| i128::from(ELASTIC.get(i).copied().unwrap_or(1 << 20)) << 12;
+    let (a, b) = (at(index), at(index + 1));
+    a + (b - a) * rest / SHARE_ONE as i128
+}
+
+/// From `a` to `b`, `share` of the way ([`SHARE_ONE`]ths; past one or
+/// below none goes beyond them), to the nearest whole number.
+fn between(a: i32, b: i32, share: i128) -> i32 {
     let span = i128::from(b) - i128::from(a);
-    let moved = (span * share as i128 + (SHARE_ONE / 2) as i128).div_euclid(SHARE_ONE as i128);
+    let moved = (span * share + (SHARE_ONE / 2) as i128).div_euclid(SHARE_ONE as i128);
     (i128::from(a) + moved).clamp(i128::from(i32::MIN), i128::from(i32::MAX)) as i32
 }
 
@@ -588,6 +701,77 @@ mod tests {
 
     fn half() -> Time {
         Time::from_ratio(1, 2).unwrap()
+    }
+
+    #[test]
+    fn every_ease_starts_at_the_first_value_and_arrives_at_the_next() {
+        for ease in Ease::ALL {
+            let keys = [key(0, 0, ease), key(2, ONE, Ease::Linear)];
+            assert_eq!(value_at(&keys, Time::ZERO), Some(0), "{ease:?}");
+            assert_eq!(value_at(&keys, Time::seconds(2)), Some(ONE), "{ease:?}");
+            assert_eq!(ease.shape(0), 0, "{ease:?}");
+            if ease != Ease::Hold {
+                assert_eq!(ease.shape(SHARE_ONE), SHARE_ONE as i128, "{ease:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn ease_in_starts_slowly_and_ease_out_arrives_gently() {
+        let at = |ease: Ease, tenths: i64| {
+            let keys = [key(0, 0, ease), key(10, ONE, Ease::Linear)];
+            value_at(&keys, Time::seconds(tenths)).unwrap()
+        };
+        // A tenth of the way: ease in has barely moved, ease out is far on.
+        assert_eq!(at(Ease::In, 1), ONE / 1000);
+        assert_eq!(at(Ease::Out, 1), 271_000);
+        // Mirror images of each other.
+        for t in 0..=10 {
+            assert_eq!(at(Ease::In, t) + at(Ease::Out, 10 - t), ONE, "at {t}");
+        }
+    }
+
+    #[test]
+    fn bounce_never_goes_past_and_comes_back_three_times() {
+        let steps: Vec<i128> = (0..=440)
+            .map(|i| Ease::Bounce.shape(SHARE_ONE * i / 440))
+            .collect();
+        assert!(steps.iter().all(|v| (0..=SHARE_ONE as i128).contains(v)));
+        // Touches the next value at 4/11, 8/11, 10/11 and the end.
+        for touch in [160, 320, 400, 440] {
+            let v = steps[touch];
+            assert!(
+                SHARE_ONE as i128 - v < SHARE_ONE as i128 / 1000,
+                "at {touch}: {v}"
+            );
+        }
+        // Falls back and rises again three times.
+        let lows = steps.windows(3).filter(|w| w[1] < w[0] && w[1] <= w[2]).count();
+        assert_eq!(lows, 3);
+    }
+
+    #[test]
+    fn elastic_goes_past_and_settles() {
+        let most = (0..=1000)
+            .map(|i| Ease::Elastic.shape(SHARE_ONE * i / 1000))
+            .max()
+            .unwrap();
+        assert!(most > SHARE_ONE as i128 * 13 / 10, "goes past: {most}");
+        // Through a look, past the end goes past the value, kept within the
+        // look's limits.
+        let keys = [key(0, 0, Ease::Elastic), key(1, 500_000, Ease::Linear)];
+        let past = value_at(&keys, Time::from_ratio(1, 8).unwrap()).unwrap();
+        assert!(past > 500_000, "{past}");
+    }
+
+    #[test]
+    fn eases_a_speed_cannot_take_are_smooth_for_it() {
+        assert_eq!(Ease::Bounce.for_speed(), Ease::Smooth);
+        assert_eq!(Ease::Elastic.for_speed(), Ease::Smooth);
+        for ease in Ease::SPEED {
+            assert_eq!(ease.for_speed(), ease);
+        }
+        assert_eq!(Ease::labels(Ease::SPEED)[3], "Ease in");
     }
 
     #[test]

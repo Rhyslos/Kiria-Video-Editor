@@ -141,6 +141,11 @@ fn rich_project() -> Project {
     keyframes.set(project::LookField::Scale, from + Time::seconds(6), none, 450_000);
     let at_five = (from + Time::seconds(5), from + Time::seconds(6));
     keyframes.set_ease(project::LookField::Scale, at_five, project::Ease::Hold);
+    // It springs into its turn and fades in slowly at first (format 49).
+    keyframes.set(project::LookField::Turn, from, none, -2_500_000);
+    keyframes.set(project::LookField::Turn, from + Time::seconds(1), none, 0);
+    keyframes.set_ease(project::LookField::Turn, hold, project::Ease::Elastic);
+    keyframes.set_ease(project::LookField::Opacity, hold, project::Ease::In);
     // It eases into slow motion two seconds in and back out a second
     // later, blending frames (format 11); its sound follows the same ramp.
     let ramp = project::ramp::slow_motion(
@@ -1255,6 +1260,39 @@ fn the_current_sample_has_a_clip_that_keeps_its_pitch() {
         .flat_map(|t| t.clips.iter())
         .any(|c| c.fx.keep_pitch);
     assert!(keeps);
+}
+
+fn eases_of(project: &project::Project) -> Vec<project::Ease> {
+    project
+        .sequences
+        .iter()
+        .flat_map(|s| s.video_tracks.iter())
+        .flat_map(|t| t.clips.iter())
+        .flat_map(|c| {
+            c.keyframes
+                .fields()
+                .flat_map(|(_, keys)| keys.iter().map(|k| k.ease))
+        })
+        .collect()
+}
+
+#[test]
+fn the_current_sample_has_keyframes_that_spring_and_ease_in() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    let eases = eases_of(&project);
+    assert!(eases.contains(&project::Ease::Elastic));
+    assert!(eases.contains(&project::Ease::In));
+}
+
+#[test]
+fn version_48_sample_has_only_the_first_three_eases() {
+    let project = file::load(&sample_path(48)).expect("the version 48 sample opens");
+    let eases = eases_of(&project);
+    assert!(!eases.is_empty());
+    assert!(eases.iter().all(|e| matches!(
+        e,
+        project::Ease::Linear | project::Ease::Hold | project::Ease::Smooth
+    )));
 }
 
 #[test]

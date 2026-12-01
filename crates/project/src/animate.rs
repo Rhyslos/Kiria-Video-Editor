@@ -229,7 +229,10 @@ fn changed_ramp(
     }
     let keys = clip.ramp.keys().iter().filter_map(|k| match change {
         KeyframesChange::Remove if inside(k) => None,
-        KeyframesChange::Ease(ease) if inside(k) => Some(crate::SpeedKey { ease, ..*k }),
+        KeyframesChange::Ease(ease) if inside(k) => Some(crate::SpeedKey {
+            ease: ease.for_speed(),
+            ..*k
+        }),
         KeyframesChange::Move(by) if inside(k) => Some(crate::SpeedKey { at: k.at + by, ..*k }),
         _ => Some(*k),
     });
