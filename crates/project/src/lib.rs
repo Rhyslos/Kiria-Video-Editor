@@ -25,6 +25,7 @@
 //! - [`templates`]: stretches of a timeline saved to drop into any project.
 
 pub mod animate;
+pub mod animations;
 pub mod clip_clipboard;
 mod clip_edits;
 pub mod clip_fx;

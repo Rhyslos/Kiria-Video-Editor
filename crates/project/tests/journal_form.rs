@@ -47,6 +47,7 @@ fn name(c: &Command) -> &'static str {
         Command::Keyframe { .. } => "Keyframe",
         Command::ChangeKeyframes { .. } => "ChangeKeyframes",
         Command::PasteKeyframes { .. } => "PasteKeyframes",
+        Command::Animate { .. } => "Animate",
         Command::ResetLook { .. } => "ResetLook",
         Command::SetSound { .. } => "SetSound",
         Command::SetFades { .. } => "SetFades",
@@ -269,6 +270,12 @@ fn every_command() -> Vec<Command> {
             change: KeyframesChange::Move(by),
         },
         Command::PasteKeyframes {
+            sequence,
+            clip,
+            at,
+            keyframes: keyframes.clone(),
+        },
+        Command::Animate {
             sequence,
             clip,
             at,

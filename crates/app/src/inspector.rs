@@ -29,6 +29,7 @@ use ui_kit::keyframe::KeyState;
 
 use crate::pending::Pending;
 
+mod animation;
 mod effects;
 mod keyframes;
 mod look;
@@ -117,6 +118,8 @@ pub struct Inspector {
     /// "Black bars" in Crop: the clip whose bars to find and cut away.
     /// The page takes it and looks on a worker.
     pub find_bars: Option<ClipId>,
+    /// How long the Animate section's presets last.
+    animation_length: animation::Length,
 }
 
 /// The clip the inspector is about, for what changes its look from outside
@@ -518,6 +521,23 @@ impl Inspector {
                 && let Some(seq) = at.project.sequence(at.sequence)
             {
                 blend.push(timeline_to(seq, at, &before, size));
+            }
+            if !adjustment
+                && let Some(preset) = animation::section(
+                    ui,
+                    theme,
+                    &mut self.animation_length,
+                    animation::frames(clip, at.rate),
+                )
+                && let Ok((moment, keyframes)) =
+                    preset.keyframes(clip, at.rate, at.playhead, self.animation_length.time())
+            {
+                blend.push(Command::Animate {
+                    sequence: at.sequence,
+                    clip: clip.id,
+                    at: moment,
+                    keyframes,
+                });
             }
         }
         (edit, blend)
