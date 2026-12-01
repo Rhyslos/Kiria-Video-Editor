@@ -53,6 +53,8 @@ pub(super) struct Asks {
     pub(super) mode: Option<project::BlendMode>,
     /// "Black bars" in Crop: find them and crop them away.
     pub(super) find_bars: bool,
+    /// "Fill and follow the action": fill the frame, keyframed to follow it.
+    pub(super) reframe: bool,
     /// The timeline made this size, the picture fitted to it again.
     pub(super) timeline_to: Option<(u32, u32)>,
     /// Crop to a shape: this crop (shares of each side), the part left
@@ -239,6 +241,23 @@ pub(super) fn picture_sections(
             if let Some(look) = placed {
                 *values = Values::of(&look, frame);
                 touched.changed = true;
+            }
+            // A picture of another shape than the timeline: fill the frame
+            // and follow the action.
+            let shape = |s: (u32, u32)| f64::from(s.0.max(1)) / f64::from(s.1.max(1));
+            if (shape(picture) / shape(frame) - 1.0).abs() >= 0.01 {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_space(90.0);
+                    if ui
+                        .button("Fill and follow the action")
+                        .on_hover_text(
+                            "Fills the frame and keyframes its position to keep where things happen in view: for a wide recording on a tall timeline",
+                        )
+                        .clicked()
+                    {
+                        asks.reframe = true;
+                    }
+                });
             }
         },
     );

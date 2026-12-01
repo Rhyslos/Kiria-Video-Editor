@@ -448,6 +448,9 @@ impl Editor {
         {
             self.errors.push(&err);
         }
+        if let Some(clip) = self.inspector.reframe.take() {
+            self.reframe(clip);
+        }
         if let Some(clip) = self.inspector.find_bars.take() {
             self.find_bars(clip);
         }

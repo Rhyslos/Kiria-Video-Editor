@@ -12,6 +12,7 @@ mod keyframe_clipboard;
 mod library_ui;
 mod live;
 mod media_removal;
+mod reframe;
 mod region_cuts;
 mod saving;
 mod script;
@@ -85,6 +86,8 @@ pub struct Editor {
     following: Option<follow::FollowJob>,
     /// Black bars being looked for (Crop › Black bars).
     finding_bars: Option<crop_bars::FindingBars>,
+    /// The action being looked for, to fill the frame and follow it.
+    reframing: Option<reframe::Reframing>,
     /// The Color page's Split: a viewer of the picture without its grade.
     color_before: Option<Viewer>,
     /// The Color page's own state.
@@ -511,6 +514,7 @@ impl Editor {
             full_screen_asked: None,
             following: None,
             finding_bars: None,
+            reframing: None,
             color_before: None,
             color_page,
             steadying: None,
@@ -1734,6 +1738,7 @@ impl eframe::App for Editor {
         self.imports(&ctx);
         self.follow_news(&ctx);
         self.bars_news(&ctx);
+        self.reframe_news(&ctx);
         self.steady_news(&ctx);
         self.follow_open_timeline();
         script::step(self);
