@@ -586,6 +586,28 @@ fn rewound(at: vec2<f32>) -> vec4<f32> {
     return stored(rgb, alpha);
 }
 
+// 41: the picture where it came (the box in `spot`) enlarged to cover the
+// whole of this one, its middle kept, darkened by `dim` (y): what a
+// backdrop is blurred from.
+fn covered(at: vec2<f32>) -> vec4<f32> {
+    let size = it.linear_size_seed.yz;
+    let box_size = max(it.spot.zw - it.spot.xy, vec2<f32>(0.00001));
+    let picture = box_size * size;
+    let wide = picture.x / max(picture.y, 0.00001);
+    let here = size.x / max(size.y, 0.00001);
+    var t = at;
+    if here > wide {
+        t.y = 0.5 + (at.y - 0.5) * wide / here;
+    } else {
+        t.x = 0.5 + (at.x - 0.5) * here / wide;
+    }
+    // Half a pixel in from its edges, so nothing from outside it is taken.
+    let edge = 0.5 / max(picture, vec2<f32>(1.0));
+    let taken = it.spot.xy + clamp(t, edge, vec2<f32>(1.0) - edge) * box_size;
+    let c = light_of(textureSampleLevel(source, smooth_sampler, taken, 0.0));
+    return stored(c.rgb * (1.0 - clamp(it.kind_numbers.y, 0.0, 1.0)), c.a);
+}
+
 // 27: bent as through a lens by `bend` (y, -1 to 1). Measured in pixels
 // from the middle, a corner 1 away: the corners stay put and the middle is
 // taken from up to 0.4 nearer (bulging) or further (pinched). What would
@@ -776,6 +798,9 @@ fn effect(in: Corner) -> @location(0) vec4<f32> {
     }
     if kind == 40 {
         return rewound(in.at);
+    }
+    if kind == 41 {
+        return covered(in.at);
     }
     if kind == 27 {
         return lensed(in.at);

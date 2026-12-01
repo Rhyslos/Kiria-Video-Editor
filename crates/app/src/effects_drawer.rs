@@ -137,6 +137,10 @@ fn about(kind: &EffectKind) -> (&'static str, &'static str) {
         EffectKind::Impact(_) => ("Light and action", "Stark black and white for the frame of a hit"),
         EffectKind::Flash(_) => ("Gaming", "A flash of colour as a hit lands, fading out"),
         EffectKind::Rewind(_) => ("Gaming", "A tape rewinding: jittering lines, noise, and ◀◀"),
+        EffectKind::Backdrop(_) => (
+            "Gaming",
+            "Fills a tall frame round a wide picture with a blurred copy of it",
+        ),
         EffectKind::Smear(_) => ("Blur and censor", "Smeared one way, as something moving fast"),
         EffectKind::Radial(_) => ("Blur and censor", "Smeared towards a point, as zooming in fast"),
     }

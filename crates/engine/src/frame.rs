@@ -511,9 +511,49 @@ fn in_the_frame(effects: Vec<render::Effect>, area: Area, frame: (u32, u32)) -> 
                 offset: (offset.0 * by, offset.1 * by),
                 colour,
             },
+            render::Effect::Backdrop { blur, dim, .. } => render::Effect::Backdrop {
+                blur,
+                dim,
+                room: backdrop_room(area, frame),
+            },
             other => other,
         })
         .collect()
+}
+
+/// How far past a picture placed at `area` in a frame of `frame` pixels a
+/// backdrop must reach, across and down, to fill the frame: the wider gap
+/// on each axis, in reference pixels of the picture (1080 to its height).
+/// None where the picture already fills it.
+fn backdrop_room(area: Area, frame: (u32, u32)) -> (f32, f32) {
+    let corners = [
+        area.origin,
+        (area.origin.0 + area.across.0, area.origin.1 + area.across.1),
+        (area.origin.0 + area.down.0, area.origin.1 + area.down.1),
+        (
+            area.origin.0 + area.across.0 + area.down.0,
+            area.origin.1 + area.across.1 + area.down.1,
+        ),
+    ];
+    let most = |f: fn(&(f32, f32)) -> f32, max: bool| {
+        corners
+            .iter()
+            .map(f)
+            .fold(if max { f32::MIN } else { f32::MAX }, |a, b| {
+                if max { a.max(b) } else { a.min(b) }
+            })
+    };
+    let (left, right) = (most(|c| c.0, false), most(|c| c.0, true));
+    let (top, bottom) = (most(|c| c.1, false), most(|c| c.1, true));
+    let gap = |near: f32, far: f32, side: u32| near.max(side as f32 - far).max(0.0);
+    let tall = area.size().1;
+    if tall <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let per = 1080.0 / tall;
+    // A pixel over, so rounding never leaves a line at the edge.
+    let room = |g: f32| if g < 0.5 { 0.0 } else { (g + 1.0) * per };
+    (room(gap(left, right, frame.0)), room(gap(top, bottom, frame.1)))
 }
 
 /// The most an outline or a shadow is enlarged by for a small picture.
@@ -774,6 +814,13 @@ fn effect_passes(clip: &Clip, at: Time) -> Vec<render::Effect> {
                 amount: fraction(s.amount),
                 at: (fraction(s.x), fraction(s.y)),
                 seed,
+            },
+            // How far it reaches is set once the picture's place in the
+            // frame is known (`in_the_frame`).
+            project::EffectKind::Backdrop(b) => render::Effect::Backdrop {
+                blur: 2.0 + 118.0 * fraction(b.blur),
+                dim: fraction(b.dim),
+                room: (0.0, 0.0),
             },
             project::EffectKind::Flash(f) => render::Effect::Wash {
                 amount: f.strength(since) as f32,
@@ -1293,6 +1340,17 @@ mod tests {
         assert!(
             (phase(1.5) - phase(1.0) - 0.25).abs() < 0.01,
             "a quarter across in half a second"
+        );
+        // A blurred background reaches the frame's edges, once its place
+        // is known.
+        let wide = Area::fitted((1920, 1080), (1080, 1920));
+        let (across, down) = backdrop_room(wide, (1080, 1920));
+        assert_eq!(across, 0.0, "it fills the width");
+        let gap = (1920.0 - 607.5) / 2.0;
+        assert!((down - (gap + 1.0) * 1080.0 / 607.5).abs() < 1.0, "{down}");
+        assert_eq!(
+            backdrop_room(Area::fitted((1920, 1080), (1920, 1080)), (1920, 1080)),
+            (0.0, 0.0)
         );
         // A flash fades out from the clip's start; a rewind's band rolls.
         let flash = project::EffectKind::Flash(project::effects::Flash {

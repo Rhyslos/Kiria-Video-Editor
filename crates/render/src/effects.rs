@@ -134,6 +134,13 @@ pub enum Effect {
     /// White above `threshold` (brightness as shown, 0-1), black below;
     /// the other way round when `invert`.
     Impact { threshold: f32, invert: bool },
+    /// The room around the picture filled with a copy of it enlarged to
+    /// cover it, blurred by `blur` reference pixels and darkened by `dim`
+    /// (0-1): a wide picture in a tall frame with no black bars. `room` is
+    /// how far past the picture it reaches across and down, in reference
+    /// pixels (`engine::frame` makes it reach the frame's edges); with no
+    /// room it does nothing.
+    Backdrop { blur: f32, dim: f32, room: (f32, f32) },
     /// Washed with `colour` (light) by `amount` 0-1: a flash.
     Wash { amount: f32, colour: [f32; 3] },
     /// As a tape being rewound, `amount` 0-1: lines jittering sideways, a
@@ -173,14 +180,22 @@ impl Effect {
         }
     }
 
-    /// How far past the picture's edges it draws, in reference pixels: the
-    /// picture is given that much room on every side first.
-    fn reach(&self) -> f32 {
+    /// How far past the picture's edges it draws, across and down, in
+    /// reference pixels: the picture is given that much room on both sides
+    /// first.
+    fn reach(&self) -> (f32, f32) {
+        let both = |r: f32| (r, r);
         match *self {
-            Effect::Outline { width, .. } => width + 2.0,
-            Effect::Shadow { softness, offset, .. } => offset.0.hypot(offset.1) + 2.0 * softness + 2.0,
-            _ => 0.0,
+            Effect::Outline { width, .. } => both(width + 2.0),
+            Effect::Shadow { softness, offset, .. } => both(offset.0.hypot(offset.1) + 2.0 * softness + 2.0),
+            Effect::Backdrop { room, .. } => room,
+            _ => (0.0, 0.0),
         }
+    }
+
+    /// Whether it leaves the picture as it is.
+    fn does_nothing(&self) -> bool {
+        matches!(*self, Effect::Backdrop { room, .. } if room.0 <= 0.0 && room.1 <= 0.0)
     }
 }
 
@@ -446,6 +461,10 @@ enum Pass {
         amount: f32,
         colour: [f32; 3],
     },
+    Cover {
+        dim: f32,
+        within: Spot,
+    },
     Rewind {
         amount: f32,
         stamp: bool,
@@ -510,6 +529,7 @@ impl Pass {
             Pass::Reveal { done, softness } => [37.0, done, softness, 0.0],
             Pass::Motion { back } => [38.0, back[0], back[1], back[2]],
             Pass::Wash { amount, .. } => [39.0, amount, 0.0, 0.0],
+            Pass::Cover { dim, .. } => [41.0, dim, 0.0, 0.0],
             Pass::Rewind { amount, stamp, roll } => [40.0, amount, roll, if stamp { 1.0 } else { 0.0 }],
         }
     }
@@ -534,6 +554,7 @@ impl Pass {
             Pass::Mirror { within, .. }
             | Pass::Corners { within, .. }
             | Pass::Room { within }
+            | Pass::Cover { within, .. }
             | Pass::Letterbox { within, .. } => within.numbers(),
             Pass::Move { turn, shift, .. } => [turn, shift.0, shift.1, 0.0],
             Pass::Motion { back } => [back[3], back[4], back[5], 0.0],
@@ -672,12 +693,16 @@ impl Effects {
             to
         };
         for effect in effects {
+            if effect.does_nothing() {
+                continue;
+            }
             let reach = effect.reach();
-            if reach > 0.0 {
+            if reach.0 > 0.0 || reach.1 > 0.0 {
                 let (w, h) = now.size();
-                let wanted = (reach * reference).ceil() as u32;
-                let most = |side: u32| (LARGEST_PICTURE.saturating_sub(side) / 2).min(wanted);
-                let more = (most(w), most(h));
+                let wanted = |reach: f32| (reach.max(0.0) * reference).ceil() as u32;
+                let most =
+                    |side: u32, reach: f32| (LARGEST_PICTURE.saturating_sub(side) / 2).min(wanted(reach));
+                let more = (most(w, reach.0), most(h, reach.1));
                 if more != (0, 0) {
                     let size = (w + 2 * more.0, h + 2 * more.1);
                     let to_new = |at: f32, side: u32, more: u32, new: u32| {
@@ -907,6 +932,18 @@ impl Effects {
                     pass(encoder, (&now, None), size, reveal, 0)
                 }
                 Effect::Motion { back } => pass(encoder, (&now, None), size, Pass::Motion { back }, 0),
+                Effect::Backdrop { blur, dim, .. } => {
+                    let cover = pass(encoder, (&now, None), size, Pass::Cover { dim, within }, 0);
+                    // Twice over, so a wide blur has no bands.
+                    let radius = blur;
+                    let a = pass(encoder, (&cover, None), size, Pass::BlurAcross { radius }, 0);
+                    let b = pass(encoder, (&a, None), size, Pass::BlurDown { radius }, 0);
+                    let c = pass(encoder, (&b, None), size, Pass::BlurAcross { radius }, 0);
+                    let d = pass(encoder, (&c, None), size, Pass::BlurDown { radius }, 0);
+                    let over = pass(encoder, (&now, Some(&d)), size, Pass::Over, 0);
+                    done.extend([cover, a, b, c, d]);
+                    over
+                }
                 Effect::Wash { amount, colour } => {
                     pass(encoder, (&now, None), size, Pass::Wash { amount, colour }, 0)
                 }

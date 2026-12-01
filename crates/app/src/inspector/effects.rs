@@ -181,6 +181,7 @@ fn knobs(kind: &EffectKind) -> &'static [(&'static str, Show)] {
             ("", Show::ColourPart),
         ],
         EffectKind::Rewind(_) => &[("Amount", Percent), ("◀◀ in the corner", Switch)],
+        EffectKind::Backdrop(_) => &[("Blur", Percent), ("Darker", Percent)],
     }
 }
 
