@@ -254,8 +254,9 @@ impl Mixer {
             let got = if let Some(inner) = clip.nested() {
                 self.nested_sound(project, clip, inner, (a, from), &mut scratch)
             } else if let Some(media) = project.media.get(&clip.media) {
-                if crate::clip_fx::runs(clip) {
-                    self.file_sound_through_fx(clip, media, from, &mut scratch)
+                let moments = moments(clip, head, tail, rate);
+                if crate::clip_fx::runs(clip) || moments.any() {
+                    self.file_sound_through_fx(clip, media, from, &moments, &mut scratch)
                 } else {
                     self.file_sound(clip, media, a, from, &mut scratch)
                 }
@@ -287,7 +288,14 @@ impl Mixer {
     /// they delay it, the delay filled first after a jump. Past its file's
     /// end silence goes through, so the clean-up's last samples come out.
     /// Returns the sample frames written (all of `out`).
-    fn file_sound_through_fx(&mut self, clip: &Clip, media: &MediaRef, from: f64, out: &mut [f32]) -> usize {
+    fn file_sound_through_fx(
+        &mut self,
+        clip: &Clip,
+        media: &MediaRef,
+        from: f64,
+        moments: &crate::clip_fx::tape::Moments,
+        out: &mut [f32],
+    ) -> usize {
         let rate = f64::from(self.rate);
         let at = (from * rate).round() as i64;
         let (mut chain, fresh) = self.chains.take(self.rate, clip, at);
@@ -301,6 +309,7 @@ impl Mixer {
         let got = self.file_sound(clip, media, from + ahead, from + ahead, out);
         out[got * CHANNELS..].fill(0.0);
         chain.process(out);
+        chain.finish(out, at, moments);
         let frames = out.len() / CHANNELS;
         self.chains.put(chain, at + frames as i64);
         frames
@@ -776,6 +785,40 @@ fn crossfade_into(track: &Track, clip: &Clip) -> Option<Crossfade> {
     })
 }
 
+/// Where on the timeline, in samples at `rate`, `clip`'s own tape start,
+/// tape stop and stutter happen, and a tape stop or muffle across the
+/// crossfade into it (`head`) or out of it (`tail`).
+fn moments(
+    clip: &Clip,
+    head: Option<Crossfade>,
+    tail: Option<Crossfade>,
+    rate: f64,
+) -> crate::clip_fx::tape::Moments {
+    use crate::clip_fx::tape::{Moments, SLICE_SECONDS, SLICES, TAPE_SECONDS};
+    use project::TransitionKind;
+    let sample = |t: f64| (t * rate).round() as i64;
+    let (start, end) = (sample(clip.start.as_secs_f64()), sample(clip.end().as_secs_f64()));
+    let tape = sample(TAPE_SECONDS).min((end - start) / 2);
+    let fx = &clip.fx;
+    let span = |c: &Crossfade| (sample(c.start), sample(c.end));
+    let tail_of = |kind| tail.filter(|c| c.kind == kind).map(|c| span(&c));
+    Moments {
+        start: fx
+            .tape_start
+            .then_some((start, start + tape))
+            .filter(|_| tape > 0),
+        stop: tail_of(TransitionKind::TapeStop)
+            .or_else(|| fx.tape_stop.then_some((end - tape, end)).filter(|_| tape > 0)),
+        stutter: fx
+            .stutter
+            .then_some((start, (start + sample(SLICE_SECONDS) * SLICES).min(end))),
+        muffle_out: tail_of(TransitionKind::Muffle),
+        muffle_in: head
+            .filter(|c| c.kind == TransitionKind::Muffle)
+            .map(|c| span(&c)),
+    }
+}
+
 /// Takes interleaved stereo `samples` (the first `from` seconds on the
 /// timeline) down by the crossfade into their clip (`head`, the level
 /// coming in) and the one out of it (`tail`, the level going out).
@@ -1117,6 +1160,67 @@ pub(crate) mod tests {
                 .zip(&whole)
                 .fold(0f32, |m, (a, b)| m.max((a - b).abs()));
             assert!(most < 1e-5, "{voice:?} {crush:?} {modulation:?}: {most}");
+        }
+    }
+
+    #[test]
+    fn a_tape_stop_and_a_stutter_are_mixed_the_same_in_any_pieces() {
+        let dir = tempfile::tempdir().unwrap();
+        let fx = project::clip_fx::ClipFx {
+            tape_stop: true,
+            ..Default::default()
+        };
+        let (file, p) = with_fx(dir.path(), fx);
+        let small = mixed_in_pieces(&p, 1.0);
+        // As it was until the last half second (half the clip), then slowed.
+        let near = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-5);
+        assert!(near(&small[..2 * 24_000], &file[..2 * 24_000]));
+        assert!(!near(
+            &small[2 * 30_000..2 * 48_000],
+            &file[2 * 30_000..2 * 48_000]
+        ));
+        let mut whole = vec![0f32; small.len()];
+        Mixer::new(48_000).mix(&p, p.active().unwrap(), 0.0, &mut whole);
+        assert!(near(&small, &whole), "the same in one go");
+        // A stutter: its first eighth of a second four times.
+        let fx = project::clip_fx::ClipFx {
+            stutter: true,
+            ..Default::default()
+        };
+        let (file, p) = with_fx(dir.path(), fx);
+        let out = mixed_in_pieces(&p, 1.0);
+        for i in [100usize, 3_000, 5_900] {
+            for k in 0..4 {
+                let at = k * 6_000 + i;
+                assert!((out[2 * at] - file[2 * i]).abs() < 1e-5, "slice {k} at {i}");
+            }
+        }
+        assert!(
+            (out[2 * 30_000] - file[2 * 30_000]).abs() < 1e-5,
+            "then on as it was"
+        );
+    }
+
+    #[test]
+    fn tape_stop_and_muffle_crossfades_are_mixed_the_same_in_any_pieces() {
+        let dir = tempfile::tempdir().unwrap();
+        for kind in [project::TransitionKind::TapeStop, project::TransitionKind::Muffle] {
+            let (file, p) = crossfading(dir.path(), kind, 0.4);
+            let pieces = mixed_in_pieces(&p, 2.0);
+            let mut whole = vec![0f32; pieces.len()];
+            Mixer::new(48_000).mix(&p, p.active().unwrap(), 0.0, &mut whole);
+            let most = pieces
+                .iter()
+                .zip(&whole)
+                .fold(0f32, |m, (a, b)| m.max((a - b).abs()));
+            assert!(most < 1e-5, "{kind:?}: {most}");
+            // Across the cut it is not the file as it was.
+            let cut = 2 * 48_000;
+            let changed = pieces[cut - 4_000..cut + 4_000]
+                .iter()
+                .zip(&file[cut - 4_000..cut + 4_000])
+                .any(|(a, b)| (a - b).abs() > 0.01);
+            assert!(changed, "{kind:?}");
         }
     }
 

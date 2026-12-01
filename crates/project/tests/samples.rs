@@ -461,6 +461,8 @@ fn rich_project() -> Project {
         second.fx.crush = project::clip_fx::Crush::Light;
         // With a flanger's whoosh (format 57).
         second.fx.modulation = project::clip_fx::Modulation::Flanger;
+        // And stops as a tape (format 58).
+        second.fx.tape_stop = true;
     }
     short.audio_tracks.push_back(short_sound);
     let (nested_id, nested_clip, adjustment) = (short.id, p.allocate_id(), p.allocate_id());
@@ -1472,6 +1474,30 @@ fn the_current_sample_has_a_flanger() {
         .flat_map(|t| t.clips.iter())
         .any(|c| c.fx.modulation == project::clip_fx::Modulation::Flanger);
     assert!(any);
+}
+
+#[test]
+fn the_current_sample_has_a_tape_stop() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    let any = project
+        .sequences
+        .iter()
+        .flat_map(|s| s.audio_tracks.iter())
+        .flat_map(|t| t.clips.iter())
+        .any(|c| c.fx.tape_stop);
+    assert!(any);
+}
+
+#[test]
+fn version_57_sample_has_no_tape_stop() {
+    let project = file::load(&sample_path(57)).expect("the version 57 sample opens");
+    let any = project
+        .sequences
+        .iter()
+        .flat_map(|s| s.audio_tracks.iter())
+        .flat_map(|t| t.clips.iter())
+        .any(|c| c.fx.tape_stop || c.fx.tape_start || c.fx.stutter);
+    assert!(!any);
 }
 
 #[test]

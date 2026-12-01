@@ -49,6 +49,8 @@ fn transition_line(kind: TransitionKind) -> &'static str {
         TransitionKind::CrossfadeStraight => "Straight out and in: for two takes of the same sound",
         TransitionKind::CrossfadeSmooth => "Out and in gently at both ends",
         TransitionKind::DipToSilence => "Out to silence by the cut, then in from it",
+        TransitionKind::TapeStop => "The last slows to a halt as a stopped tape, the next comes in",
+        TransitionKind::Muffle => "The last goes muffled as it fades, the next clears as it comes in",
     }
 }
 
