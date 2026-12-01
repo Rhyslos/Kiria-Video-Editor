@@ -775,6 +775,17 @@ fn effect_passes(clip: &Clip, at: Time) -> Vec<render::Effect> {
                 at: (fraction(s.x), fraction(s.y)),
                 seed,
             },
+            project::EffectKind::Flash(f) => render::Effect::Wash {
+                amount: f.strength(since) as f32,
+                colour: paint(f.colour),
+            },
+            project::EffectKind::Rewind(r) => render::Effect::Rewind {
+                amount: fraction(r.amount),
+                stamp: r.has_stamp(),
+                // The band of noise rolls up the picture every 1.5 seconds.
+                roll: (since / 1.5).fract() as f32,
+                seed,
+            },
             project::EffectKind::Impact(i) => render::Effect::Impact {
                 threshold: fraction(i.threshold),
                 invert: i.is_inverted(),
@@ -1283,6 +1294,28 @@ mod tests {
             (phase(1.5) - phase(1.0) - 0.25).abs() < 0.01,
             "a quarter across in half a second"
         );
+        // A flash fades out from the clip's start; a rewind's band rolls.
+        let flash = project::EffectKind::Flash(project::effects::Flash {
+            amount: 1_000_000,
+            length: 500_000,
+            ..project::effects::Flash::USUAL
+        });
+        let strength = |at| match moved_at(flash, at) {
+            render::Effect::Wash { amount, .. } => amount,
+            other => panic!("{other:?}"),
+        };
+        assert!((strength(0.0) - 1.0).abs() < 1e-6);
+        assert!((strength(0.25) - 0.5).abs() < 1e-3, "half way out");
+        assert_eq!(strength(0.6), 0.0, "gone");
+        let rewind = project::EffectKind::Rewind(project::effects::Rewind::USUAL);
+        let roll = |at| match moved_at(rewind, at) {
+            render::Effect::Rewind { roll, stamp, .. } => {
+                assert!(stamp);
+                roll
+            }
+            other => panic!("{other:?}"),
+        };
+        assert!((roll(0.75) - 0.5).abs() < 1e-3, "half way up in 0.75 s");
         let radial = project::EffectKind::Radial(project::effects::Radial::USUAL);
         assert_eq!(
             moved_at(radial, 1.0),

@@ -344,6 +344,31 @@ fn effect(p: &Painter, r: Rect, kind: EffectKind) {
             }
             p.circle_filled(ball, r.height() * 0.16, Color32::from_rgb(240, 196, 92));
         }
+        EffectKind::Flash(_) => {
+            // The scene washed white, brightest at one side.
+            p.rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(255, 255, 255, 170));
+            p.circle_filled(at(r, 0.3, 0.45), r.height() * 0.3, Color32::WHITE);
+        }
+        EffectKind::Rewind(_) => {
+            // Lines shifted sideways, a band of noise, and ◀◀.
+            for (y, dx) in [(0.2, 3.0), (0.4, -2.0), (0.62, 5.0), (0.8, -3.0)] {
+                let band = Rect::from_min_size(at(r, 0.0, y), vec2(r.width(), 2.0));
+                p.rect_filled(
+                    band.translate(vec2(dx, 0.0)),
+                    0.0,
+                    Color32::from_rgba_unmultiplied(255, 255, 255, 90),
+                );
+            }
+            let h = r.height() * 0.22;
+            for i in 0..2 {
+                let tip = at(r, 0.1, 0.22) + vec2(i as f32 * h * 0.9, 0.0);
+                p.add(egui::Shape::convex_polygon(
+                    vec![tip, tip + vec2(h * 0.9, -h * 0.5), tip + vec2(h * 0.9, h * 0.5)],
+                    Color32::WHITE,
+                    Stroke::NONE,
+                ));
+            }
+        }
         EffectKind::Impact(_) => {
             p.rect_filled(r, 0.0, Color32::WHITE);
             p.circle_filled(at(r, 0.5, 0.55), r.height() * 0.3, Color32::BLACK);

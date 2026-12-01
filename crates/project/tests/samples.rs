@@ -235,6 +235,9 @@ fn rich_project() -> Project {
         sharpen: 600_000,
         ..project::effects::Zoom::USUAL
     }));
+    // A hit flash and a tape rewinding (format 50).
+    let (effects, _) = effects.with_added(project::EffectKind::ALL[35]);
+    let (effects, _) = effects.with_added(project::EffectKind::ALL[36]);
     // Graded on the Color page: warmer and a stop down, its shadows
     // lifted a little towards blue (format 28).
     let mut grade = project::Grade::default();
@@ -1284,6 +1287,31 @@ fn the_current_sample_has_keyframes_that_spring_and_ease_in() {
     assert!(eases.contains(&project::Ease::In));
 }
 
+fn effect_names(project: &project::Project) -> Vec<&'static str> {
+    project
+        .sequences
+        .iter()
+        .flat_map(|s| s.tracks())
+        .flat_map(|t| t.clips.iter())
+        .flat_map(|c| c.effects.iter().map(|e| e.kind.name()))
+        .collect()
+}
+
+#[test]
+fn the_current_sample_flashes_and_rewinds() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    let names = effect_names(&project);
+    assert!(names.contains(&"Hit flash") && names.contains(&"Rewind"));
+}
+
+#[test]
+fn version_49_sample_has_no_flash_or_rewind() {
+    let project = file::load(&sample_path(49)).expect("the version 49 sample opens");
+    let names = effect_names(&project);
+    assert!(!names.is_empty());
+    assert!(!names.contains(&"Hit flash") && !names.contains(&"Rewind"));
+}
+
 #[test]
 fn version_48_sample_has_only_the_first_three_eases() {
     let project = file::load(&sample_path(48)).expect("the version 48 sample opens");
@@ -1362,8 +1390,8 @@ fn the_current_sample_has_a_picture_mixed_as_light() {
 fn the_current_sample_has_effects_one_switched_off() {
     let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
     let clip = &project.active().expect("a timeline").video_tracks[0].clips[0];
-    assert_eq!(clip.effects.iter().count(), 34);
-    assert_eq!(clip.effects.applied().count(), 32);
+    assert_eq!(clip.effects.iter().count(), 36);
+    assert_eq!(clip.effects.applied().count(), 34);
     assert!(clip.effects.check().is_ok());
 }
 

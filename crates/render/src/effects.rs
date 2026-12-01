@@ -134,6 +134,18 @@ pub enum Effect {
     /// White above `threshold` (brightness as shown, 0-1), black below;
     /// the other way round when `invert`.
     Impact { threshold: f32, invert: bool },
+    /// Washed with `colour` (light) by `amount` 0-1: a flash.
+    Wash { amount: f32, colour: [f32; 3] },
+    /// As a tape being rewound, `amount` 0-1: lines jittering sideways, a
+    /// band of noise `roll` (0-1) of the way up, colours apart and faded,
+    /// and a ◀◀ in the top left corner when `stamp`; `seed` picks the
+    /// frame's jitter.
+    Rewind {
+        amount: f32,
+        stamp: bool,
+        roll: f32,
+        seed: u32,
+    },
     /// Only what is brighter (as shown) than `1 - done` shows, see-through
     /// elsewhere, over an edge `softness` (0-1) of brightness wide: a
     /// picture coming in brightest first.
@@ -430,6 +442,15 @@ enum Pass {
     Motion {
         back: [f32; 6],
     },
+    Wash {
+        amount: f32,
+        colour: [f32; 3],
+    },
+    Rewind {
+        amount: f32,
+        stamp: bool,
+        roll: f32,
+    },
 }
 
 impl Pass {
@@ -488,6 +509,8 @@ impl Pass {
             Pass::Impact { threshold, invert } => [36.0, threshold, if invert { 1.0 } else { 0.0 }, 0.0],
             Pass::Reveal { done, softness } => [37.0, done, softness, 0.0],
             Pass::Motion { back } => [38.0, back[0], back[1], back[2]],
+            Pass::Wash { amount, .. } => [39.0, amount, 0.0, 0.0],
+            Pass::Rewind { amount, stamp, roll } => [40.0, amount, roll, if stamp { 1.0 } else { 0.0 }],
         }
     }
 
@@ -498,7 +521,8 @@ impl Pass {
             | Pass::Silhouette { colour, .. }
             | Pass::Key { colour, .. }
             | Pass::Duotone { shadows: colour, .. }
-            | Pass::Leak { colour, .. } => [colour[0], colour[1], colour[2], 1.0],
+            | Pass::Leak { colour, .. }
+            | Pass::Wash { colour, .. } => [colour[0], colour[1], colour[2], 1.0],
             _ => [0.0; 4],
         }
     }
@@ -883,6 +907,21 @@ impl Effects {
                     pass(encoder, (&now, None), size, reveal, 0)
                 }
                 Effect::Motion { back } => pass(encoder, (&now, None), size, Pass::Motion { back }, 0),
+                Effect::Wash { amount, colour } => {
+                    pass(encoder, (&now, None), size, Pass::Wash { amount, colour }, 0)
+                }
+                Effect::Rewind {
+                    amount,
+                    stamp,
+                    roll,
+                    seed,
+                } => pass(
+                    encoder,
+                    (&now, None),
+                    size,
+                    Pass::Rewind { amount, stamp, roll },
+                    seed,
+                ),
             };
             done.push(std::mem::replace(&mut now, next));
         }

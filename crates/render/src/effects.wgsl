@@ -540,6 +540,52 @@ fn glitched(at: vec2<f32>) -> vec4<f32> {
     return vec4<f32>(red.r, green.g, blue.b, max(green.a, max(red.a, blue.a)));
 }
 
+// 40: a tape being rewound, `amount` (y) strong. Each of 180 lines is
+// shifted sideways a little, more in a band of noise `roll` (z) of the way
+// up the picture, the colours drawn apart and faded; a ◀◀ is drawn in the
+// top left corner when `stamp` (w) is on. Sizes are shares of the
+// picture's height, so a smaller preview looks the same.
+fn rewound(at: vec2<f32>) -> vec4<f32> {
+    let amount = clamp(it.kind_numbers.y, 0.0, 1.0);
+    let seed = u32(it.linear_size_seed.w);
+    let size = it.linear_size_seed.yz;
+    let line = u32(floor(at.y * 180.0));
+    let jitter = (hash(line * 2654435761u ^ seed * 97u) - 0.5) * 0.006 * amount;
+    let band = 1.0 - fract(it.kind_numbers.z);
+    let in_band = smoothstep(0.07, 0.0, abs(at.y - band));
+    let tear = in_band * (hash(line * 131u ^ seed * 7919u + 3u) - 0.3) * 0.06 * amount;
+    let base = at + vec2<f32>(jitter + tear, 0.0);
+    let apart = 0.005 * amount * size.y / size.x;
+    let red = textureSampleLevel(source, smooth_sampler, base + vec2<f32>(apart, 0.0), 0.0);
+    let green = textureSampleLevel(source, smooth_sampler, base, 0.0);
+    let blue = textureSampleLevel(source, smooth_sampler, base - vec2<f32>(apart, 0.0), 0.0);
+    let c = light_of(vec4<f32>(red.r, green.g, blue.b, max(green.a, max(red.a, blue.a))));
+    var rgb = mix(c.rgb, vec3<f32>(luma(max(c.rgb, vec3<f32>(0.0)))), 0.35 * amount);
+    // White specks in the band, new every frame.
+    let speck = hash(u32(floor(at.x * size.x / 3.0)) * 40503u ^ line * 2246822519u ^ seed * 3266489917u);
+    rgb += vec3<f32>(in_band * step(0.93, speck) * amount);
+    var alpha = c.a;
+    if it.kind_numbers.w > 0.5 {
+        // Two triangles pointing left, a share of the height across each.
+        let px = at * size;
+        let h = size.y;
+        let tall = 0.045 * h;
+        let middle = 0.08 * h;
+        let left = 0.05 * h;
+        var shape = 0.0;
+        for (var i = 0; i < 2; i++) {
+            let tip = left + f32(i) * tall * 0.9;
+            let x = px.x - tip;
+            let inside = min(x, tall * 0.9 - x);
+            let edge = min(inside, x * 0.5 - abs(px.y - middle));
+            shape = max(shape, clamp(edge + 0.5, 0.0, 1.0));
+        }
+        rgb = mix(rgb, vec3<f32>(1.0), shape);
+        alpha = max(alpha, shape);
+    }
+    return stored(rgb, alpha);
+}
+
 // 27: bent as through a lens by `bend` (y, -1 to 1). Measured in pixels
 // from the middle, a corner 1 away: the corners stay put and the middle is
 // taken from up to 0.4 nearer (bulging) or further (pinched). What would
@@ -728,6 +774,9 @@ fn effect(in: Corner) -> @location(0) vec4<f32> {
     if kind == 26 {
         return glitched(in.at);
     }
+    if kind == 40 {
+        return rewound(in.at);
+    }
     if kind == 27 {
         return lensed(in.at);
     }
@@ -777,6 +826,7 @@ fn effect(in: Corner) -> @location(0) vec4<f32> {
         case 19, 20, 21, 22: { rgb = looked(p, kind); }
         case 30, 31, 32: { rgb = printed(p, in.at, kind); }
         case 33, 34, 35, 36: { rgb = lit(p, in.at, kind); }
+        case 39: { rgb = mix(p.rgb, it.paint.rgb, clamp(it.kind_numbers.y, 0.0, 1.0)); }
         default: {}
     }
     return stored(rgb, p.a);

@@ -189,11 +189,13 @@ pub enum EffectKind {
     Speed(Speed),
     Impact(Impact),
     Motion(Motion),
+    Flash(Flash),
+    Rewind(Rewind),
 }
 
 impl EffectKind {
     /// Every kind there is, with its usual settings: what is added.
-    pub const ALL: [EffectKind; 35] = [
+    pub const ALL: [EffectKind; 37] = [
         EffectKind::Vignette(Vignette::USUAL),
         EffectKind::Grain(Grain::USUAL),
         EffectKind::Sharpen(Sharpen::USUAL),
@@ -229,6 +231,8 @@ impl EffectKind {
         EffectKind::Speed(Speed::USUAL),
         EffectKind::Impact(Impact::USUAL),
         EffectKind::Motion(Motion::USUAL),
+        EffectKind::Flash(Flash::USUAL),
+        EffectKind::Rewind(Rewind::USUAL),
     ];
 
     /// Its name, as the interface shows it.
@@ -269,6 +273,8 @@ impl EffectKind {
             EffectKind::Speed(_) => "Speed lines",
             EffectKind::Impact(_) => "Impact frame",
             EffectKind::Motion(_) => "Motion blur",
+            EffectKind::Flash(_) => "Hit flash",
+            EffectKind::Rewind(_) => "Rewind",
         }
     }
 
@@ -333,6 +339,8 @@ impl EffectKind {
             EffectKind::Speed(s) => vec![s.amount, s.x, s.y],
             EffectKind::Impact(i) => vec![i.threshold, i.invert],
             EffectKind::Motion(m) => vec![m.shutter],
+            EffectKind::Flash(f) => vec![f.amount, f.length, f.colour.red, f.colour.green, f.colour.blue],
+            EffectKind::Rewind(r) => vec![r.amount, r.stamp],
         }
     }
 
@@ -478,6 +486,15 @@ impl EffectKind {
                 invert: n[1],
             }),
             EffectKind::Motion(_) => EffectKind::Motion(Motion { shutter: n[0] }),
+            EffectKind::Flash(_) => EffectKind::Flash(Flash {
+                amount: n[0],
+                length: n[1],
+                colour: Paint::from_numbers(&n[2..5]),
+            }),
+            EffectKind::Rewind(_) => EffectKind::Rewind(Rewind {
+                amount: n[0],
+                stamp: n[1],
+            }),
         }
     }
 
@@ -530,6 +547,10 @@ impl EffectKind {
             EffectKind::Speed(s) => shares("Speed lines", &[s.amount, s.x, s.y]),
             EffectKind::Impact(i) => shares("Impact frame", &[i.threshold, i.invert]),
             EffectKind::Motion(m) => shares("Motion blur", &[m.shutter]),
+            EffectKind::Flash(f) => {
+                shares("Hit flash", &[f.amount, f.length]).and_then(|()| f.colour.check("Hit flash"))
+            }
+            EffectKind::Rewind(r) => shares("Rewind", &[r.amount, r.stamp]),
         }
     }
 }
@@ -1241,6 +1262,59 @@ impl Motion {
     /// How long the shutter is open, in seconds.
     pub fn open_seconds(&self) -> f64 {
         f64::from(self.shutter.clamp(0, ONE)) / f64::from(ONE) / 25.0
+    }
+}
+
+/// A flash of colour over the picture at the clip's start, fading out, as
+/// a hit lands (format 50).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Flash {
+    /// How strong at its start: 0 to [`ONE`] (the colour alone).
+    pub amount: i32,
+    /// How long it takes to fade out: 0 to [`ONE`] (a second).
+    pub length: i32,
+    pub colour: Paint,
+}
+
+impl Flash {
+    pub const USUAL: Flash = Flash {
+        amount: ONE * 8 / 10,
+        length: ONE * 15 / 100,
+        colour: Paint::WHITE,
+    };
+
+    /// How strong it is `since` seconds into the clip: its amount at the
+    /// start, down in a straight line to none at its length. With no
+    /// length it shows on the clip's first frame alone.
+    pub fn strength(&self, since: f64) -> f64 {
+        let amount = f64::from(self.amount.clamp(0, ONE)) / f64::from(ONE);
+        let length = (f64::from(self.length.clamp(0, ONE)) / f64::from(ONE)).max(0.001);
+        if !(0.0..length).contains(&since) {
+            return 0.0;
+        }
+        amount * (1.0 - since / length)
+    }
+}
+
+/// The picture as a tape being rewound: lines jittering sideways, a band
+/// of noise rolling up, colours apart and faded, and a ◀◀ in the corner
+/// (format 50).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rewind {
+    /// How strong: 0 to [`ONE`].
+    pub amount: i32,
+    /// The ◀◀ in the top left corner: on at [`ONE`], off at 0.
+    pub stamp: i32,
+}
+
+impl Rewind {
+    pub const USUAL: Rewind = Rewind {
+        amount: ONE * 6 / 10,
+        stamp: ONE,
+    };
+
+    pub fn has_stamp(&self) -> bool {
+        self.stamp >= ONE / 2
     }
 }
 

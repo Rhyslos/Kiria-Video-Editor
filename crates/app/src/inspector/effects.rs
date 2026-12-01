@@ -68,6 +68,8 @@ enum Show {
     Steps(f64, f64, f64),
     /// Green or blue of the colour before it: no row of its own.
     ColourPart,
+    /// Seconds, 0 to this many.
+    Seconds(f64),
 }
 
 /// Each setting of an effect, in [`EffectKind::numbers`] order: its label
@@ -171,6 +173,14 @@ fn knobs(kind: &EffectKind) -> &'static [(&'static str, Show)] {
         ],
         EffectKind::Impact(_) => &[("Threshold", Percent), ("Inverted", Switch)],
         EffectKind::Motion(_) => &[("Shutter", Degrees)],
+        EffectKind::Flash(_) => &[
+            ("Amount", Percent),
+            ("Fades out in", Show::Seconds(1.0)),
+            ("Colour", Show::Colour),
+            ("", Show::ColourPart),
+            ("", Show::ColourPart),
+        ],
+        EffectKind::Rewind(_) => &[("Amount", Percent), ("◀◀ in the corner", Switch)],
     }
 }
 
@@ -187,6 +197,7 @@ impl Show {
             Show::Ratio => 1.0 + 2.0 * share,
             Show::Signed => share * 200.0 - 100.0,
             Show::Steps(from, step, steps) => from + step * (share * steps).round(),
+            Show::Seconds(most) => share * most,
         }
     }
 
@@ -198,6 +209,7 @@ impl Show {
             Show::Ratio => (shown - 1.0) / 2.0,
             Show::Signed => (shown + 100.0) / 200.0,
             Show::Steps(from, step, steps) => ((shown - from) / step).round() / steps,
+            Show::Seconds(most) => shown / most,
         };
         (share * f64::from(ONE)).round().clamp(0.0, f64::from(ONE)) as i32
     }
@@ -209,6 +221,7 @@ impl Show {
             Show::Ratio => ((1.0, 3.0), 0.005, " : 1", 2),
             Show::Signed => ((-100.0, 100.0), 0.5, " %", 0),
             Show::Steps(from, step, steps) => ((from, from + step * steps), step / 20.0, "", 0),
+            Show::Seconds(most) => ((0.0, most), most / 400.0, " s", 2),
             _ => ((0.0, 100.0), 0.5, " %", 0),
         };
         Number {
