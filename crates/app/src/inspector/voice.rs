@@ -22,6 +22,9 @@ fn voice_tip(voice: VoiceStyle) -> &'static str {
     }
 }
 
+/// One of a clip's tape switches, to flip.
+type Field = fn(&mut ClipFx) -> &mut bool;
+
 /// What a wave does, for its button's tooltip.
 fn modulation_tip(modulation: Modulation) -> &'static str {
     match modulation {
@@ -124,7 +127,7 @@ pub(super) fn section(
         ui.horizontal_wrapped(|ui| {
             inspector::label_cell(ui, theme, "Tape", 86.0);
             ui.spacing_mut().item_spacing.x = 4.0;
-            let toggles: [(bool, &str, &str, fn(&mut ClipFx) -> &mut bool); 3] = [
+            let toggles: [(bool, &str, &str, Field); 3] = [
                 (
                     fx.tape_start,
                     "Start",
