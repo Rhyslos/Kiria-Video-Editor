@@ -4,7 +4,7 @@
 
 ## How to use this plan
 
-Version 1.0 is built in ten phases plus a release phase, in the order they appear here (after phase 6: Audio, then Effects, then Color, then the release, as the owner decided in November 2026; the Composition page, phase 11, comes after version 1; the phases keep their numbers); each phase ends at a gate that must pass before the next one starts. The [project plan](project-plan.md) says *what* the app is; this doc says *how* and *in what order* to build it. The agreed look is in the [mockups](https://claude.ai/artifact/BoWqShTxNag7Q1yD8BoKLr).
+Version 1.0 is built in ten phases plus a release phase, in the order they appear here (after phase 6: Audio, then Effects, then Color, then the release, as the owner decided in November 2026; the Composition page, phase 11, is set aside for now, as the owner decided in December 2026; the phases keep their numbers); each phase ends at a gate that must pass before the next one starts. The [project plan](project-plan.md) says *what* the app is; this doc says *how* and *in what order* to build it. The agreed look is in the [mockups](https://claude.ai/artifact/BoWqShTxNag7Q1yD8BoKLr).
 
 **Resuming work (people or Claude):**
 
@@ -40,7 +40,7 @@ The platform (project file, errors, installs, safe updates) comes before any pag
 | 9 | Effects and extras | Effects drawer and the cheap effects on the Edit page first; transitions, titles, tracking and background removal later | Effects match in preview and export; later, hair edges hold with no flicker | Not started |
 | 7 | Color | Float pipeline, wheels, curves, scopes, auto white balance | Preview and export colours match; grades copy between clips | Not started |
 | 10 | Release 1.0 | Hardening, docs, licence, first public release | Release checklist all ticked | Not started |
-| 11 | Composition | Node-based compositing and logic (each clip's effect list becomes a graph) | A layered facecam scene built as nodes plays in real time and exports the same | Not started |
+| 11 | Composition | Node-based compositing and logic (each clip's effect list becomes a graph) | A layered facecam scene built as nodes plays in real time and exports the same | Set aside for now |
 
 ## Ground rules and how each task is done
 
@@ -663,7 +663,9 @@ Ideas that are agreed as worth doing but deliberately not in 1.0. Anything new t
 - Plugin API.
 - Working on the same project together (sync, shared libraries).
 
-## Phase 11 · Composition (after version 1)
+## Phase 11 · Composition (set aside for now)
+
+The owner set this phase aside in December 2026: effects grow on the Edit page instead. Nothing here is built unless it is taken up again.
 
 Phase 11 adds the Composition page: advanced effects as node-based compositing and logic. See the project plan's Composition section.
 
