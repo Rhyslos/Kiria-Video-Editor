@@ -6,7 +6,7 @@
 
 use super::Editor;
 use jobs::{JobHandle, PoolKind, Priority};
-use project::{ClipId, Command, SequenceId};
+use project::{ClipId, SequenceId};
 
 /// Bars being looked for.
 #[derive(Debug)]
@@ -90,41 +90,30 @@ impl Editor {
                 return Ok(());
             };
             let rate = seq.settings.frame_rate;
-            let frame = (seq.settings.width, seq.settings.height);
-            let steps: Vec<Command> = seq
+            let chosen: Vec<_> = seq
                 .tracks()
                 .flat_map(|t| t.clips.iter())
                 .filter(|c| clips.contains(&c.id))
                 .map(|found| {
                     let at = found.moment(playhead, rate);
-                    let look = crate::inspector::cropped_to_fit(
-                        &found.look_at(at),
-                        bars.picture,
-                        bars.shares(),
-                        frame,
-                    );
-                    Command::SetLookAt {
-                        sequence,
-                        clip: found.id,
-                        at,
-                        look,
-                    }
+                    (found.id, at, found.look_at(at))
                 })
                 .collect();
-            if steps.is_empty() {
+            if chosen.is_empty() {
                 return Ok(());
             }
-            applied = Some(bars.inside());
-            d.apply(match steps.len() {
-                1 => steps.into_iter().next().unwrap_or(Command::Steps(Vec::new())),
-                _ => Command::Steps(steps),
-            })
+            let (command, resized) = crate::inspector::cropped(seq, bars.picture, bars.shares(), &chosen);
+            applied = Some((bars.inside(), resized));
+            d.apply(command)
         });
         match (result, applied) {
             (Err(err), _) => self.errors.push(&err),
-            (Ok(()), Some((w, h))) => {
+            (Ok(()), Some(((w, h), Some(_)))) => {
+                self.status = format!("Black bars cut away: the picture and the timeline are {w}×{h}.");
+            }
+            (Ok(()), Some(((w, h), None))) => {
                 self.status = format!(
-                    "Black bars cut away: the picture is {w}×{h}. Crop › Timeline makes the timeline that size."
+                    "Black bars cut away: the picture is {w}×{h}. The timeline has another shape: Crop › Timeline makes it {w}×{h}."
                 );
             }
             (Ok(()), None) => {}
