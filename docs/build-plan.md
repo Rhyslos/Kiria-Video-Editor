@@ -575,7 +575,7 @@ Phase 9 fills the Effects side of the Edit page's drawer and ships background re
 
 **9.6 Many more effects** (asked for by the owner in December 2026: chosen one by one from a longer list, built in this order, a few to a pull request)
 
-- [ ] Animation: presets that move a picture in or out in one click (pop, drop, slide, spin, bounce, wiggle), made as ordinary look keyframes; easing presets on keyframes (ease in, ease out, bounce, elastic).
+- [ ] Animation: presets that move a picture in or out in one click (pop, drop, slide, spin, bounce, wiggle), made as ordinary look keyframes; easing presets on keyframes (ease in, ease out, bounce, elastic). (Format 49: the four eases done, on look and effect keyframes and in the timeline marks' menu; speed keyframes take ease in and out, bounce and elastic being smooth there.)
 - [ ] Gaming: hit flash; rewind and replay (a "Replay" stamp, played back fast with tape lines); a blurred, enlarged copy filling the sides of a wide picture in a tall frame; reframing to 9:16 that keeps the action in frame, by tracking; a pulse (zoom or flash) on each beat found in the music.
 - [ ] Transitions: iris, clock wipe, blinds, barn doors, shape wipes (star, heart and more), flash and dip to white, blur dissolve.
 - [ ] Stylise: old film (scratches, dust, flicker, a slight wobble), tape (tracking lines, colour bleed, a date stamp), CRT screen (curved glass, pixel grid, rolling bars), cartoon, neon edges, thermal and night vision, gradient map, colour pop (one colour kept, the rest grey).
