@@ -1086,6 +1086,43 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_clips_voice_and_crusher_change_its_sound_the_same_in_pieces() {
+        let dir = tempfile::tempdir().unwrap();
+        for (voice, crush) in [
+            (
+                project::clip_fx::VoiceStyle::Telephone,
+                project::clip_fx::Crush::Off,
+            ),
+            (project::clip_fx::VoiceStyle::Robot, project::clip_fx::Crush::Off),
+            (
+                project::clip_fx::VoiceStyle::Off,
+                project::clip_fx::Crush::Crushed,
+            ),
+        ] {
+            let fx = project::clip_fx::ClipFx {
+                voice,
+                crush,
+                ..Default::default()
+            };
+            let (file, p) = with_fx(dir.path(), fx);
+            let small = mixed_in_pieces(&p, 0.5);
+            let differs = small[9_600..48_000]
+                .iter()
+                .zip(&file[9_600..48_000])
+                .any(|(a, b)| (a - b).abs() > 0.01);
+            assert!(differs, "{voice:?} {crush:?} changes the sound");
+            // Mixed again in one go: the same samples.
+            let mut whole = vec![0f32; small.len()];
+            Mixer::new(48_000).mix(&p, p.active().unwrap(), 0.0, &mut whole);
+            let most = small
+                .iter()
+                .zip(&whole)
+                .fold(0f32, |m, (a, b)| m.max((a - b).abs()));
+            assert!(most < 1e-5, "{voice:?} {crush:?}: {most}");
+        }
+    }
+
+    #[test]
     fn a_straight_crossfade_between_two_parts_of_one_file_is_the_file() {
         let dir = tempfile::tempdir().unwrap();
         let (file, p) = crossfading(dir.path(), project::TransitionKind::CrossfadeStraight, 0.4);

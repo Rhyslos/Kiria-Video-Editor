@@ -38,6 +38,7 @@ mod sound;
 mod speed;
 mod title;
 mod transition;
+mod voice;
 
 pub use look::{cropped, fitted};
 
@@ -373,6 +374,8 @@ impl Inspector {
         self.transition_dragged = asked.dragging;
         commands.extend(self.speed_step(ui, theme, &at));
         commands.extend(self.audio_section(ui, theme, seq, clip));
+        let targets = sound::sound_targets(seq, clip, &self.others_all);
+        commands.extend(voice::section(ui, theme, seq.id, &targets));
         commands.extend(self.finish_look(&at, look));
         commands
     }
