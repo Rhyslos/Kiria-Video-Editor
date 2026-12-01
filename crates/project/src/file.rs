@@ -28,7 +28,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 /// The format this build writes.
-pub const FORMAT_VERSION: u32 = 52;
+pub const FORMAT_VERSION: u32 = 53;
 
 /// Turns the text of a version `n` file into the text of a version `n + 1` file.
 pub type Migration = fn(&str) -> diag::Result<String>;
@@ -41,7 +41,7 @@ pub const MIGRATIONS: &[Migration] = &[
     v27_to_v28, v28_to_v29, v29_to_v30, v30_to_v31, v31_to_v32, v32_to_v33, v33_to_v34, v34_to_v35,
     v35_to_v36, v36_to_v37, v37_to_v38, v38_to_v39, v39_to_v40, v40_to_v41, v41_to_v42, v42_to_v43,
     v43_to_v44, v44_to_v45, v45_to_v46, v46_to_v47, v47_to_v48, v48_to_v49, v49_to_v50, v50_to_v51,
-    v51_to_v52,
+    v51_to_v52, v52_to_v53,
 ];
 
 /// Format 2 adds `info` (the file's streams) to each media entry. The field
@@ -368,6 +368,13 @@ fn v50_to_v51(text: &str) -> diag::Result<String> {
 /// have none.
 fn v51_to_v52(text: &str) -> diag::Result<String> {
     set_format_version(text, 51, 52)
+}
+
+/// Format 53 adds nine picture transitions: dip to white, blur dissolve,
+/// and wipes by a shape (iris, clock wipe, blinds, barn doors, star,
+/// heart, diamond). Older files use none.
+fn v52_to_v53(text: &str) -> diag::Result<String> {
+    set_format_version(text, 52, 53)
 }
 
 /// Rewrites the `format_version` number at the top of the file.

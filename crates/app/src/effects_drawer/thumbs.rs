@@ -583,6 +583,26 @@ fn transition(p: &Painter, r: Rect, kind: TransitionKind) {
                 Color32::from_rgb(255, 236, 190),
             );
         }
+        TransitionKind::DipToWhite => {
+            scene(p, half(true), SKY, GROUND);
+            scene(p, half(false), SKY_B, GROUND_B);
+            let middle = Rect::from_min_max(at(r, 0.35, 0.0), at(r, 0.65, 1.0));
+            p.rect_filled(middle, 0.0, Color32::WHITE);
+        }
+        TransitionKind::BlurDissolve => {
+            scene(p, r, SKY, GROUND);
+            for i in 0..4 {
+                let soft = Rect::from_center_size(at(r, 0.65, 0.5), r.size() * (0.4 + 0.1 * i as f32));
+                p.rect_filled(soft, 6.0, Color32::from_rgba_unmultiplied(150, 110, 70, 40));
+            }
+        }
+        TransitionKind::Iris
+        | TransitionKind::ClockWipe
+        | TransitionKind::Blinds
+        | TransitionKind::BarnDoors
+        | TransitionKind::Star
+        | TransitionKind::Heart
+        | TransitionKind::Diamond => shape_wipe(p, r, kind),
         TransitionKind::Glitch => {
             scene(p, half(true), SKY, GROUND);
             scene(p, half(false), SKY_B, GROUND_B);
@@ -595,6 +615,78 @@ fn transition(p: &Painter, r: Rect, kind: TransitionKind) {
                 );
             }
         }
+    }
+}
+
+/// The next shot seen through a shape on the last.
+fn shape_wipe(p: &Painter, r: Rect, kind: TransitionKind) {
+    use std::f32::consts::{FRAC_PI_2, PI};
+    scene(p, r, SKY, GROUND);
+    let c = r.center();
+    let h = r.height();
+    let fill = GROUND_B;
+    let solid = |points: Vec<Pos2>| {
+        p.add(egui::Shape::convex_polygon(points, fill, Stroke::NONE));
+    };
+    match kind {
+        TransitionKind::Iris => {
+            p.circle_filled(c, h * 0.32, fill);
+        }
+        TransitionKind::ClockWipe => {
+            // A third and a bit swept round from the top.
+            let edge: Vec<Pos2> = (0..=20)
+                .map(|i| {
+                    let a = -FRAC_PI_2 + i as f32 / 20.0 * PI * 0.7;
+                    c + vec2(a.cos(), a.sin()) * h
+                })
+                .collect();
+            for pair in edge.windows(2) {
+                solid(vec![c, pair[0], pair[1]]);
+            }
+        }
+        TransitionKind::Blinds => {
+            for i in 0..5 {
+                let top = i as f32 / 5.0;
+                p.rect_filled(
+                    Rect::from_min_max(at(r, 0.0, top), at(r, 1.0, top + 0.12)),
+                    0.0,
+                    fill,
+                );
+            }
+        }
+        TransitionKind::BarnDoors => {
+            p.rect_filled(Rect::from_min_max(at(r, 0.3, 0.0), at(r, 0.7, 1.0)), 0.0, fill);
+        }
+        TransitionKind::Star => {
+            let points: Vec<Pos2> = (0..10)
+                .map(|i| {
+                    let a = -FRAC_PI_2 + i as f32 * PI / 5.0;
+                    let reach = if i % 2 == 0 { 0.38 } else { 0.16 };
+                    c + vec2(a.cos(), a.sin()) * h * reach
+                })
+                .collect();
+            // Five points round a middle, each convex.
+            for i in 0..5 {
+                solid(vec![points[(2 * i + 9) % 10], points[2 * i], points[2 * i + 1]]);
+            }
+            solid((0..5).map(|i| points[2 * i + 1]).collect());
+        }
+        TransitionKind::Heart => {
+            let s = h * 0.13;
+            p.circle_filled(c + vec2(-s, -s * 0.6), s * 1.05, fill);
+            p.circle_filled(c + vec2(s, -s * 0.6), s * 1.05, fill);
+            solid(vec![
+                c + vec2(-s * 1.95, -s * 0.3),
+                c + vec2(s * 1.95, -s * 0.3),
+                c + vec2(0.0, s * 2.2),
+            ]);
+        }
+        _ => solid(vec![
+            c + vec2(0.0, -h * 0.35),
+            c + vec2(h * 0.35, 0.0),
+            c + vec2(0.0, h * 0.35),
+            c + vec2(-h * 0.35, 0.0),
+        ]),
     }
 }
 

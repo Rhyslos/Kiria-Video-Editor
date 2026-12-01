@@ -1866,3 +1866,37 @@ fn a_rewind_jitters_lines_and_stamps_its_corner() {
         .collect();
     assert!(corner.iter().any(|c| near(*c, [255, 255, 255], 2)), "{corner:?}");
 }
+
+#[test]
+fn a_shape_shows_the_picture_inside_it_as_it_grows() {
+    let Some(gpu) = gpu() else { return };
+    let size = (64, 36);
+    let shaped = |shape, done| {
+        with_effects(
+            &gpu,
+            Working::Linear,
+            size,
+            |_, _| 200,
+            &[crate::Effect::Shape { shape, done }],
+        )
+    };
+    let plain = with_effects(&gpu, Working::Linear, size, |_, _| 200, &[]);
+    for shape in 0..7 {
+        let none = shaped(shape, 0.0);
+        assert!(near(none.at(32, 18), [0, 0, 0], 1), "{shape}: nothing yet");
+        let all = shaped(shape, 1.0);
+        assert_eq!(all.at(1, 1), plain.at(1, 1), "{shape}: all of it by the end");
+    }
+    // An iris a third grown: the middle shows, the corners don't yet.
+    let iris = shaped(0, 0.3);
+    assert_eq!(iris.at(32, 18), plain.at(32, 18));
+    assert!(near(iris.at(1, 1), [0, 0, 0], 1), "{:?}", iris.at(1, 1));
+    // A clock hand a quarter round: the top right shows, the top left not.
+    let clock = shaped(1, 0.3);
+    assert_eq!(clock.at(48, 6), plain.at(48, 6));
+    assert!(near(clock.at(16, 6), [0, 0, 0], 1));
+    // Doors half open: the middle shows, the edges don't.
+    let doors = shaped(3, 0.5);
+    assert_eq!(doors.at(32, 30), plain.at(32, 30));
+    assert!(near(doors.at(2, 18), [0, 0, 0], 1));
+}

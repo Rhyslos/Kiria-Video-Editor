@@ -141,6 +141,12 @@ pub enum Effect {
     /// pixels (`engine::frame` makes it reach the frame's edges); with no
     /// room it does nothing.
     Backdrop { blur: f32, dim: f32, room: (f32, f32) },
+    /// Only what lies inside a shape `done` (0-1) of the way to covering
+    /// the whole picture shows, see-through elsewhere: a transition's
+    /// reveal. Shapes: 0 a circle from the middle, 1 a clock hand sweeping
+    /// round from the top, 2 ten blinds opening, 3 two doors opening from
+    /// the middle, 4 a five-pointed star, 5 a heart, 6 a diamond.
+    Shape { shape: u32, done: f32 },
     /// Washed with `colour` (light) by `amount` 0-1: a flash.
     Wash { amount: f32, colour: [f32; 3] },
     /// As a tape being rewound, `amount` 0-1: lines jittering sideways, a
@@ -172,7 +178,9 @@ impl Effect {
     /// is below it shows.
     pub fn leaves_holes(&self) -> bool {
         match *self {
-            Effect::Corners { .. } | Effect::Key { .. } | Effect::Reveal { .. } => true,
+            Effect::Corners { .. } | Effect::Key { .. } | Effect::Reveal { .. } | Effect::Shape { .. } => {
+                true
+            }
             // Its edges smear into what is outside it.
             Effect::Motion { back } => back != Effect::STILL,
             Effect::Lens { bend } => bend < 0.0,
@@ -465,6 +473,10 @@ enum Pass {
         dim: f32,
         within: Spot,
     },
+    Shape {
+        shape: u32,
+        done: f32,
+    },
     Rewind {
         amount: f32,
         stamp: bool,
@@ -530,6 +542,7 @@ impl Pass {
             Pass::Motion { back } => [38.0, back[0], back[1], back[2]],
             Pass::Wash { amount, .. } => [39.0, amount, 0.0, 0.0],
             Pass::Cover { dim, .. } => [41.0, dim, 0.0, 0.0],
+            Pass::Shape { shape, done } => [42.0, shape as f32, done, 0.0],
             Pass::Rewind { amount, stamp, roll } => [40.0, amount, roll, if stamp { 1.0 } else { 0.0 }],
         }
     }
@@ -943,6 +956,9 @@ impl Effects {
                     let over = pass(encoder, (&now, Some(&d)), size, Pass::Over, 0);
                     done.extend([cover, a, b, c, d]);
                     over
+                }
+                Effect::Shape { shape, done } => {
+                    pass(encoder, (&now, None), size, Pass::Shape { shape, done }, 0)
                 }
                 Effect::Wash { amount, colour } => {
                     pass(encoder, (&now, None), size, Pass::Wash { amount, colour }, 0)

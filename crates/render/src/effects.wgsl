@@ -608,6 +608,82 @@ fn covered(at: vec2<f32>) -> vec4<f32> {
     return stored(c.rgb * (1.0 - clamp(it.kind_numbers.y, 0.0, 1.0)), c.a);
 }
 
+// A five-pointed star `r` from its middle to its points, its inner corners
+// `inner` of the way: the distance to its edge, below none inside.
+fn star(p_in: vec2<f32>, r: f32, inner: f32) -> f32 {
+    let k1 = vec2<f32>(0.809016994375, -0.587785252292);
+    let k2 = vec2<f32>(-k1.x, k1.y);
+    var p = vec2<f32>(abs(p_in.x), p_in.y);
+    p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+    p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+    p.x = abs(p.x);
+    p.y -= r;
+    let ba = inner * vec2<f32>(-k1.y, k1.x) - vec2<f32>(0.0, 1.0);
+    let h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
+    return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+}
+
+// A heart about one tall, its tip at the origin, y up: the distance to its
+// edge, below none inside.
+fn heart(p_in: vec2<f32>) -> f32 {
+    let p = vec2<f32>(abs(p_in.x), p_in.y);
+    if p.y + p.x > 1.0 {
+        return length(p - vec2<f32>(0.25, 0.75)) - 0.35355339;
+    }
+    let a = p - vec2<f32>(0.0, 1.0);
+    let b = p - 0.5 * max(p.x + p.y, 0.0);
+    return sqrt(min(dot(a, a), dot(b, b))) * sign(p.x - p.y);
+}
+
+// 42: how much of the picture at `at` shows inside shape `shape` (y)
+// `done` (z) of the way to covering it all, softened over a pixel or two.
+// Measured from the middle in halves of the picture's height, y up.
+fn shaped(at: vec2<f32>) -> f32 {
+    let size = it.linear_size_seed.yz;
+    let shape = i32(round(it.kind_numbers.y));
+    let done = clamp(it.kind_numbers.z, 0.0, 1.0);
+    if done >= 1.0 {
+        return 1.0;
+    }
+    if done <= 0.0 {
+        return 0.0;
+    }
+    let half = 0.5 * size.y;
+    let p = vec2<f32>((at.x - 0.5) * size.x, (0.5 - at.y) * size.y) / half;
+    let pixel = 1.5 / half;
+    // How far out a corner is.
+    let corner = length(vec2<f32>(size.x / size.y, 1.0));
+    var inside = 0.0;
+    switch shape {
+        case 0: {
+            inside = done * corner - length(p);
+        }
+        case 1: {
+            // Round from the top, clockwise: the hand at `done` of a turn.
+            let turned = fract(atan2(p.x, p.y) / 6.2831853 + 1.0);
+            inside = (done - turned) * length(p) * 6.2831853;
+        }
+        case 2: {
+            let blind = fract(at.y * 10.0);
+            inside = (done - blind) * size.y / 10.0 / half;
+        }
+        case 3: {
+            inside = done * size.x / size.y - abs(p.x);
+        }
+        case 4: {
+            inside = -star(p, done * corner * 2.6, 0.45);
+        }
+        case 5: {
+            let grow = done * corner * 2.2;
+            inside = -heart(p / grow + vec2<f32>(0.0, 0.55)) * grow;
+        }
+        default: {
+            inside = done * (size.x / size.y + 1.0) - abs(p.x) - abs(p.y);
+        }
+    }
+    return clamp(inside / pixel + 0.5, 0.0, 1.0);
+}
+
 // 27: bent as through a lens by `bend` (y, -1 to 1). Measured in pixels
 // from the middle, a corner 1 away: the corners stay put and the middle is
 // taken from up to 0.4 nearer (bulging) or further (pinched). What would
@@ -801,6 +877,9 @@ fn effect(in: Corner) -> @location(0) vec4<f32> {
     }
     if kind == 41 {
         return covered(in.at);
+    }
+    if kind == 42 {
+        return textureSampleLevel(source, smooth_sampler, in.at, 0.0) * shaped(in.at);
     }
     if kind == 27 {
         return lensed(in.at);
