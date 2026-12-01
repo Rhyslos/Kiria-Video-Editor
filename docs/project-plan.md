@@ -69,7 +69,7 @@ Still images (PNG, JPEG) come in v1 as well, since titles and overlays need them
 
 ### Not in version 1
 
-Multi-user collaboration, cloud sync, motion graphics beyond basic transforms and text, multicam, HDR grading, plugin API, mobile. The **Composition page** (node-based compositing and logic, below) is set aside for now (December 2026).
+Multi-user collaboration, cloud sync, motion graphics beyond basic transforms and text, multicam, HDR grading, plugin API, mobile. The **Composition page** (node-based compositing and logic, below) comes later and will replace the Color page, grading and effects in one page (December 2026).
 
 ## Architecture
 

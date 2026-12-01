@@ -4,7 +4,7 @@
 
 ## How to use this plan
 
-Version 1.0 is built in ten phases plus a release phase, in the order they appear here (after phase 6: Audio, then Effects, then Color, then the release, as the owner decided in November 2026; the Composition page, phase 11, is set aside for now, as the owner decided in December 2026; the phases keep their numbers); each phase ends at a gate that must pass before the next one starts. The [project plan](project-plan.md) says *what* the app is; this doc says *how* and *in what order* to build it. The agreed look is in the [mockups](https://claude.ai/artifact/BoWqShTxNag7Q1yD8BoKLr).
+Version 1.0 is built in ten phases plus a release phase, in the order they appear here (after phase 6: Audio, then Effects, then Color, then the release, as the owner decided in November 2026; the Composition page, phase 11, will replace the Color page once the owner gives the go-ahead after the effects of 9.6, as decided in December 2026; the phases keep their numbers); each phase ends at a gate that must pass before the next one starts. The [project plan](project-plan.md) says *what* the app is; this doc says *how* and *in what order* to build it. The agreed look is in the [mockups](https://claude.ai/artifact/BoWqShTxNag7Q1yD8BoKLr).
 
 **Resuming work (people or Claude):**
 
@@ -40,7 +40,7 @@ The platform (project file, errors, installs, safe updates) comes before any pag
 | 9 | Effects and extras | Effects drawer and the cheap effects on the Edit page first; transitions, titles, tracking and background removal later | Effects match in preview and export; later, hair edges hold with no flicker | Not started |
 | 7 | Color | Float pipeline, wheels, curves, scopes, auto white balance | Preview and export colours match; grades copy between clips | Not started |
 | 10 | Release 1.0 | Hardening, docs, licence, first public release | Release checklist all ticked | Not started |
-| 11 | Composition | Node-based compositing and logic (each clip's effect list becomes a graph) | A layered facecam scene built as nodes plays in real time and exports the same | Set aside for now |
+| 11 | Composition | Node-based compositing and logic (each clip's effect list becomes a graph) | A layered facecam scene built as nodes plays in real time and exports the same | Waits for the owner, after 9.6 |
 
 ## Ground rules and how each task is done
 
@@ -573,6 +573,20 @@ Phase 9 fills the Effects side of the Edit page's drawer and ships background re
 - [x] More transitions: slide, spin, whip pan, luma fade, glitch. (Done: format 42. Like the first five, each changes the two pictures' looks (now also their turn) and adds passes after their own effects: a whip pan's smear by its speed, a glitch transition's glitch and split, and a luma fade's `Reveal`, the incoming picture shown brightest first; so preview and export agree.)
 - [x] Sound, on the Audio page: crossfade shapes, pitch shift, reverb, echo, distortion (radio, phone), and EQ and clean-up on a clip. (Format 43: distortion (Drive, Radio, Phone), echo and reverb done, as track effects in every track's strip after the compressor (`audio::dsp::character`, `audio::dsp::space`), their memory made with the strip so nothing is allocated while playing; playback and export agree to the sample with them on. Format 45: pitch shift done, a track effect before the distortion (`audio::dsp::pitch`: two heads on Hann windows over a 40 ms line, each coming in again where its sound lines up with the other's, so a tone keeps its new pitch), an octave either way in cents, with a Pitch tool. Format 46: crossfade shapes done, sound crossfades kept on the sound clip coming in like a picture's transition (Crossfade on quarter sines, Straight, Smooth on an S-curve, Dip to silence), each clip read past its edge while it lasts, dragged onto an audio track's cut or double-clicked, on every sound stream of a link in one step. Format 47: EQ and clean-up on a clip done, a sound clip's own (`ClipFx`), run by the mixer on that clip before its volume and fades, the clean-up read its delay ahead so the clip stays in place; the Audio page's EQ and Clean-up switch between Whole track and Selected clip.)
 
+**9.6 Many more effects** (asked for by the owner in December 2026: chosen one by one from a longer list, built in this order, a few to a pull request)
+
+- [ ] Animation: presets that move a picture in or out in one click (pop, drop, slide, spin, bounce, wiggle), made as ordinary look keyframes; easing presets on keyframes (ease in, ease out, bounce, elastic).
+- [ ] Gaming: hit flash; rewind and replay (a "Replay" stamp, played back fast with tape lines); a blurred, enlarged copy filling the sides of a wide picture in a tall frame; reframing to 9:16 that keeps the action in frame, by tracking; a pulse (zoom or flash) on each beat found in the music.
+- [ ] Transitions: iris, clock wipe, blinds, barn doors, shape wipes (star, heart and more), flash and dip to white, blur dissolve.
+- [ ] Stylise: old film (scratches, dust, flicker, a slight wobble), tape (tracking lines, colour bleed, a date stamp), CRT screen (curved glass, pixel grid, rolling bars), cartoon, neon edges, thermal and night vision, gradient map, colour pop (one colour kept, the rest grey).
+- [ ] Sound: telephone and radio on a clip, robot, underwater and muffled, megaphone, chorus, flanger, phaser, tremolo, bitcrusher, tape stop and start, stutter, reverse reverb swell; sound transitions tape-stop out and muffle in and out.
+- [ ] More transitions: zoom-blur through, pixelate through, film burn, light leak, ink, cube spin, flip, page roll, stretch and squash, spin-zoom.
+- [ ] Overlays: particles (snow, rain, confetti, sparks, embers, dust), lens dirt and light rays, shapes and callouts that draw themselves on, progress bar and countdown, lower thirds, webcam frames.
+- [ ] Distort and motion: wave and ripple, swirl, bulge and pinch on a round area, heat haze, frosted glass, noise drift, echo and trails, strobe.
+- [ ] Recipes (a stack of effects with its settings kept as one item for every project, like looks) and masks on any effect (a shape, which can follow what it covers).
+
+Left out by the owner: pixel art and dithering, sketch, oil paint, emboss, text characters, polar ("little planet"), a tilted camera roll, a kill-cam preset, a damage pulse, randomising an effect.
+
 **9.4 Background removal** (research workflow, `ml`; later, with 9.3)
 
 - [ ] Evaluate two or three open video-matting models on your own facecam footage; check their licences fit the project.
@@ -663,9 +677,9 @@ Ideas that are agreed as worth doing but deliberately not in 1.0. Anything new t
 - Plugin API.
 - Working on the same project together (sync, shared libraries).
 
-## Phase 11 · Composition (set aside for now)
+## Phase 11 · Composition (after 9.6, waiting for the owner)
 
-The owner set this phase aside in December 2026: effects grow on the Edit page instead. Nothing here is built unless it is taken up again.
+The owner set this phase aside and then took it back in December 2026, in a new shape: the Composition page replaces the Color page, effects and grading in one page with the colour tools and the node graph a toggle apart (the selected node choosing what the settings show; a grade layer is a node). It is started only after 9.6, when the owner gives the go-ahead; the plan below is rewritten for that shape first.
 
 Phase 11 adds the Composition page: advanced effects as node-based compositing and logic. See the project plan's Composition section.
 
