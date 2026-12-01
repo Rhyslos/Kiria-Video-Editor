@@ -454,6 +454,11 @@ impl Editor {
         if let Some(clip) = self.inspector.find_bars.take() {
             self.find_bars(clip);
         }
+        if let Some((clip, effect)) = self.inspector.beats.take()
+            && let Err(err) = self.find_beats(clip, effect)
+        {
+            self.errors.push(&err);
+        }
         if let Some((clip, effect)) = self.inspector.steady.take()
             && let Err(err) = self.start_steady(clip, effect)
         {

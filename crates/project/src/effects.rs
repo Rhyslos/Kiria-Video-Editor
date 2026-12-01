@@ -192,11 +192,12 @@ pub enum EffectKind {
     Flash(Flash),
     Rewind(Rewind),
     Backdrop(Backdrop),
+    Pulse(Pulse),
 }
 
 impl EffectKind {
     /// Every kind there is, with its usual settings: what is added.
-    pub const ALL: [EffectKind; 38] = [
+    pub const ALL: [EffectKind; 39] = [
         EffectKind::Vignette(Vignette::USUAL),
         EffectKind::Grain(Grain::USUAL),
         EffectKind::Sharpen(Sharpen::USUAL),
@@ -235,6 +236,7 @@ impl EffectKind {
         EffectKind::Flash(Flash::USUAL),
         EffectKind::Rewind(Rewind::USUAL),
         EffectKind::Backdrop(Backdrop::USUAL),
+        EffectKind::Pulse(Pulse::USUAL),
     ];
 
     /// Its name, as the interface shows it.
@@ -278,6 +280,7 @@ impl EffectKind {
             EffectKind::Flash(_) => "Hit flash",
             EffectKind::Rewind(_) => "Rewind",
             EffectKind::Backdrop(_) => "Blurred background",
+            EffectKind::Pulse(_) => "Beat pulse",
         }
     }
 
@@ -345,6 +348,7 @@ impl EffectKind {
             EffectKind::Flash(f) => vec![f.amount, f.length, f.colour.red, f.colour.green, f.colour.blue],
             EffectKind::Rewind(r) => vec![r.amount, r.stamp],
             EffectKind::Backdrop(b) => vec![b.blur, b.dim],
+            EffectKind::Pulse(p) => vec![p.zoom, p.flash, p.beat],
         }
     }
 
@@ -503,6 +507,11 @@ impl EffectKind {
                 blur: n[0],
                 dim: n[1],
             }),
+            EffectKind::Pulse(_) => EffectKind::Pulse(Pulse {
+                zoom: n[0],
+                flash: n[1],
+                beat: n[2],
+            }),
         }
     }
 
@@ -560,6 +569,7 @@ impl EffectKind {
             }
             EffectKind::Rewind(r) => shares("Rewind", &[r.amount, r.stamp]),
             EffectKind::Backdrop(b) => shares("Blurred background", &[b.blur, b.dim]),
+            EffectKind::Pulse(p) => shares("Beat pulse", &[p.zoom, p.flash, p.beat]),
         }
     }
 }
@@ -1343,6 +1353,36 @@ impl Backdrop {
         blur: ONE * 6 / 10,
         dim: ONE / 4,
     };
+}
+
+/// A punch in and a flash on every beat of the music (format 52). Where
+/// the beats are is its Beat setting's keyframes: all of it on each beat,
+/// dying away to none (set by "Find the beats", or by hand).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pulse {
+    /// How far in it punches on a beat: 0 to [`ONE`] (a quarter larger).
+    pub zoom: i32,
+    /// How bright it flashes on a beat: 0 to [`ONE`] (white).
+    pub flash: i32,
+    /// How much of a beat there is now: 0 to [`ONE`], keyframed.
+    pub beat: i32,
+}
+
+impl Pulse {
+    pub const USUAL: Pulse = Pulse {
+        zoom: ONE * 4 / 10,
+        flash: ONE / 5,
+        beat: 0,
+    };
+
+    /// Which setting the beats are keyframed on.
+    pub const BEAT: usize = 2;
+
+    /// How long a beat takes to die away: a fifth of a second, or less
+    /// when beats come closer than that, in seconds.
+    pub fn fall(spacing: f64) -> f64 {
+        (spacing * 0.6).min(0.2)
+    }
 }
 
 /// Where in the picture an effect applies: a box, its left and top edge and

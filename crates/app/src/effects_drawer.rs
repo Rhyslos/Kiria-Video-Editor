@@ -141,6 +141,7 @@ fn about(kind: &EffectKind) -> (&'static str, &'static str) {
             "Gaming",
             "Fills a tall frame round a wide picture with a blurred copy of it",
         ),
+        EffectKind::Pulse(_) => ("Gaming", "Punches in and flashes on every beat of the music"),
         EffectKind::Smear(_) => ("Blur and censor", "Smeared one way, as something moving fast"),
         EffectKind::Radial(_) => ("Blur and censor", "Smeared towards a point, as zooming in fast"),
     }

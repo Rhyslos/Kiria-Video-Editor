@@ -115,6 +115,8 @@ pub struct Inspector {
     pub follow: Option<(ClipId, project::EffectId)>,
     /// "Analyse the clip" on a Stabilise effect: the clip and the effect.
     pub steady: Option<(ClipId, project::EffectId)>,
+    /// "Find the beats" on a Beat pulse: the clip and the effect.
+    pub beats: Option<(ClipId, project::EffectId)>,
     /// "Black bars" in Crop: the clip whose bars to find and cut away.
     /// The page takes it and looks on a worker.
     pub find_bars: Option<ClipId>,
@@ -573,6 +575,9 @@ impl Inspector {
         }
         if let Some(effect) = asked.follow {
             self.follow = Some((clip.id, effect));
+        }
+        if let Some(effect) = asked.beats {
+            self.beats = Some((clip.id, effect));
         }
         if let Some(effect) = asked.steady {
             self.steady = Some((clip.id, effect));

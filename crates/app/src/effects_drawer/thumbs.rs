@@ -355,6 +355,17 @@ fn effect(p: &Painter, r: Rect, kind: EffectKind) {
                 Color32::from_rgb(240, 196, 92),
             );
         }
+        EffectKind::Pulse(_) => {
+            // Rings going out from a bright middle, as a beat.
+            for (i, alpha) in [(1.0, 200u8), (2.0, 120), (3.0, 60)] {
+                p.circle_stroke(
+                    r.center(),
+                    r.height() * 0.12 * i,
+                    Stroke::new(2.0, Color32::from_rgba_unmultiplied(240, 196, 92, alpha)),
+                );
+            }
+            p.circle_filled(r.center(), r.height() * 0.08, Color32::WHITE);
+        }
         EffectKind::Flash(_) => {
             // The scene washed white, brightest at one side.
             p.rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(255, 255, 255, 170));
