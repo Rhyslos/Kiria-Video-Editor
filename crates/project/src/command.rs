@@ -157,6 +157,16 @@ pub enum Command {
         at: Time,
         keyframes: crate::clipboard::CopiedKeyframes,
     },
+    /// An animation preset on picture clip `clip`: `keyframes` put on as
+    /// [`Command::PasteKeyframes`] puts them, after taking away the clip's
+    /// keyframes of the same numbers from where the first lands to where
+    /// the last does. One step. See [`crate::animations`].
+    Animate {
+        sequence: SequenceId,
+        clip: ClipId,
+        at: Time,
+        keyframes: crate::clipboard::CopiedKeyframes,
+    },
     /// Puts `fields` of `clip`'s look back as they come and takes their
     /// keyframes away: a section's Reset.
     ResetLook {
@@ -848,6 +858,12 @@ impl Command {
                 at,
                 keyframes,
             } => crate::clipboard::paste_keyframes(&mut p, *sequence, *clip, *at, keyframes)?,
+            Command::Animate {
+                sequence,
+                clip,
+                at,
+                keyframes,
+            } => crate::animations::animate(&mut p, *sequence, *clip, *at, keyframes)?,
             Command::ResetLook {
                 sequence,
                 clip,
