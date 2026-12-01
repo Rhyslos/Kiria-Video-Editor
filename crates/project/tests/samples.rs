@@ -240,6 +240,8 @@ fn rich_project() -> Project {
     let (effects, _) = effects.with_added(project::EffectKind::ALL[36]);
     // A blurred background (format 51).
     let (effects, _) = effects.with_added(project::EffectKind::ALL[37]);
+    // A beat pulse (format 52).
+    let (effects, _) = effects.with_added(project::EffectKind::ALL[38]);
     // Graded on the Color page: warmer and a stop down, its shadows
     // lifted a little towards blue (format 28).
     let mut grade = project::Grade::default();
@@ -1313,6 +1315,19 @@ fn the_current_sample_has_a_blurred_background() {
 }
 
 #[test]
+fn the_current_sample_pulses_on_the_beat() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    assert!(effect_names(&project).contains(&"Beat pulse"));
+}
+
+#[test]
+fn version_51_sample_has_no_beat_pulse() {
+    let project = file::load(&sample_path(51)).expect("the version 51 sample opens");
+    let names = effect_names(&project);
+    assert!(names.contains(&"Blurred background") && !names.contains(&"Beat pulse"));
+}
+
+#[test]
 fn version_50_sample_has_no_blurred_background() {
     let project = file::load(&sample_path(50)).expect("the version 50 sample opens");
     let names = effect_names(&project);
@@ -1405,8 +1420,8 @@ fn the_current_sample_has_a_picture_mixed_as_light() {
 fn the_current_sample_has_effects_one_switched_off() {
     let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
     let clip = &project.active().expect("a timeline").video_tracks[0].clips[0];
-    assert_eq!(clip.effects.iter().count(), 37);
-    assert_eq!(clip.effects.applied().count(), 35);
+    assert_eq!(clip.effects.iter().count(), 38);
+    assert_eq!(clip.effects.applied().count(), 36);
     assert!(clip.effects.check().is_ok());
 }
 

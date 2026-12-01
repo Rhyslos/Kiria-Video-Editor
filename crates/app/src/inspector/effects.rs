@@ -34,6 +34,8 @@ pub struct Asked {
     pub follow: Option<project::EffectId>,
     /// The Stabilise effect whose correction is to be found.
     pub steady: Option<project::EffectId>,
+    /// The Beat pulse whose beats are to be found in the music under it.
+    pub beats: Option<project::EffectId>,
 }
 
 /// Where the playhead is, for the settings shown and the keyframe controls.
@@ -182,6 +184,7 @@ fn knobs(kind: &EffectKind) -> &'static [(&'static str, Show)] {
         ],
         EffectKind::Rewind(_) => &[("Amount", Percent), ("◀◀ in the corner", Switch)],
         EffectKind::Backdrop(_) => &[("Blur", Percent), ("Darker", Percent)],
+        EffectKind::Pulse(_) => &[("Punch in", Percent), ("Flash", Percent), ("Beat", Percent)],
     }
 }
 
@@ -249,6 +252,7 @@ pub fn section(ui: &mut egui::Ui, theme: &Theme, sequence: SequenceId, at: At<'_
     let mut seek = None;
     let mut follow = None;
     let mut steady = None;
+    let mut beats = None;
     let clicks = inspector::section(ui, theme, "Effects", &summary(shown), !shown.is_empty(), |ui| {
         let count = shown.0.len();
         for i in 0..count {
@@ -313,6 +317,7 @@ pub fn section(ui: &mut egui::Ui, theme: &Theme, sequence: SequenceId, at: At<'_
                     Row::Seek(to) => seek = Some(to),
                     Row::Follow(id) => follow = Some(id),
                     Row::Steady(id) => steady = Some(id),
+                    Row::Beats(id) => beats = Some(id),
                     Row::Still => {}
                 }
             });
@@ -342,6 +347,7 @@ pub fn section(ui: &mut egui::Ui, theme: &Theme, sequence: SequenceId, at: At<'_
     asked.seek = seek;
     asked.follow = follow;
     asked.steady = steady;
+    asked.beats = beats;
     if clicks.reset {
         asked.commands.push(set(Effects::default()));
     } else if let Some(next) = clicked {
@@ -369,6 +375,8 @@ enum Row {
     Follow(project::EffectId),
     /// "Analyse the clip": this Stabilise effect's correction is to be found.
     Steady(project::EffectId),
+    /// "Find the beats": this Beat pulse's beats are to be found.
+    Beats(project::EffectId),
 }
 
 /// The settings of one effect at the playhead, each with its keyframe
@@ -394,6 +402,27 @@ fn settings(ui: &mut egui::Ui, theme: &Theme, at: At<'_>, effect: &project::Effe
         let whole = Spot::WHOLE;
         now[range] == [whole.left, whole.top, whole.width, whole.height]
     });
+    if matches!(effect.kind, EffectKind::Pulse(_)) {
+        let found = !next.keys.of(project::effects::Pulse::BEAT).is_empty();
+        if ui
+            .button(if found {
+                "Find the beats again"
+            } else {
+                "Find the beats"
+            })
+            .on_hover_text("Listens to the music under the clip and sets its Beat keyframes on every beat")
+            .clicked()
+        {
+            return Row::Beats(effect.id);
+        }
+        if !found {
+            ui.label(
+                egui::RichText::new("No beats yet: it pulses where its Beat keyframes say.")
+                    .color(theme.muted)
+                    .size(12.0),
+            );
+        }
+    }
     if matches!(effect.kind, EffectKind::Stabilise(_)) && clip.is_file() {
         let analysed = !next.keys.of(project::effects::Stabilise::MIDDLE).is_empty();
         let label = if analysed {

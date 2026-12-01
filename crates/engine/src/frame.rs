@@ -822,6 +822,12 @@ fn effect_passes(clip: &Clip, at: Time) -> Vec<render::Effect> {
                 dim: fraction(b.dim),
                 room: (0.0, 0.0),
             },
+            project::EffectKind::Pulse(p) => render::Effect::Move {
+                scale: 1.0 + 0.25 * fraction(p.zoom) * fraction(p.beat),
+                fixed: (0.5, 0.5),
+                turn: 0.0,
+                shift: (0.0, 0.0),
+            },
             project::EffectKind::Flash(f) => render::Effect::Wash {
                 amount: f.strength(since) as f32,
                 colour: paint(f.colour),
@@ -843,6 +849,15 @@ fn effect_passes(clip: &Clip, at: Time) -> Vec<render::Effect> {
             },
         };
         passes.push(pass);
+        if let project::EffectKind::Pulse(p) = kind
+            && p.flash > 0
+            && p.beat > 0
+        {
+            passes.push(render::Effect::Wash {
+                amount: fraction(p.flash) * fraction(p.beat),
+                colour: [1.0, 1.0, 1.0],
+            });
+        }
         if let (project::EffectKind::Zoom(z), render::Effect::Move { scale, .. }) = (kind, pass)
             && z.sharpen > 0
         {
@@ -1341,6 +1356,27 @@ mod tests {
             (phase(1.5) - phase(1.0) - 0.25).abs() < 0.01,
             "a quarter across in half a second"
         );
+        // A beat pulse punches in and flashes as much as its Beat says.
+        let pulse = |beat| {
+            let kind = project::EffectKind::Pulse(project::effects::Pulse {
+                beat,
+                ..project::effects::Pulse::USUAL
+            });
+            moved_at(kind, 1.0)
+        };
+        assert_eq!(
+            pulse(0),
+            render::Effect::Move {
+                scale: 1.0,
+                fixed: (0.5, 0.5),
+                turn: 0.0,
+                shift: (0.0, 0.0)
+            }
+        );
+        match pulse(1_000_000) {
+            render::Effect::Move { scale, .. } => assert!((scale - 1.1).abs() < 1e-6, "{scale}"),
+            other => panic!("{other:?}"),
+        }
         // A blurred background reaches the frame's edges, once its place
         // is known.
         let wide = Area::fitted((1920, 1080), (1080, 1920));

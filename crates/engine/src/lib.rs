@@ -25,6 +25,7 @@
 //! can never freeze a window.
 
 pub mod bars;
+pub mod beats;
 pub mod clarity;
 mod clip_fx;
 pub mod compose;

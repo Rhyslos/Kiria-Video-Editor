@@ -2,6 +2,7 @@
 
 mod actions;
 mod audio_ui;
+mod beats;
 mod clip_clipboard;
 mod clip_job;
 mod color_ui;
@@ -88,6 +89,8 @@ pub struct Editor {
     finding_bars: Option<crop_bars::FindingBars>,
     /// The action being looked for, to fill the frame and follow it.
     reframing: Option<reframe::Reframing>,
+    /// The beats being found for a Beat pulse.
+    finding_beats: Option<beats::FindingBeats>,
     /// The Color page's Split: a viewer of the picture without its grade.
     color_before: Option<Viewer>,
     /// The Color page's own state.
@@ -515,6 +518,7 @@ impl Editor {
             following: None,
             finding_bars: None,
             reframing: None,
+            finding_beats: None,
             color_before: None,
             color_page,
             steadying: None,
@@ -1739,6 +1743,7 @@ impl eframe::App for Editor {
         self.follow_news(&ctx);
         self.bars_news(&ctx);
         self.reframe_news(&ctx);
+        self.beats_news(&ctx);
         self.steady_news(&ctx);
         self.follow_open_timeline();
         script::step(self);
