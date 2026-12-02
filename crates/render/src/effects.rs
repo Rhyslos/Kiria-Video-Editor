@@ -206,6 +206,21 @@ pub enum Effect {
     },
     /// Smudges on the lens, lit by the picture's bright parts, `amount` 0-1.
     Dirt { amount: f32 },
+    /// The picture pushed about: `style` 0 in waves, 1 in rings from `at`,
+    /// 2 swirled round `at`, 3 bulging out from `at` (or pinched in, by a
+    /// negative `amount`), 4 shimmering as over hot ground, 5 through
+    /// frosted glass, 6 drifting. `amount` is how far (-1 to 1 for a swirl
+    /// or bulge), `size` how large its waves or grains or a swirl's or
+    /// bulge's radius (0-1), `speed` how fast it moves (0-1), `time`
+    /// seconds into the clip. Its edges are kept: nothing is see-through.
+    Warp {
+        style: u32,
+        amount: f32,
+        size: f32,
+        speed: f32,
+        at: (f32, f32),
+        time: f32,
+    },
     /// Light rays streaming from the bright parts of the picture away
     /// from `at` (0-1), `amount` 0-1.
     Rays { amount: f32, at: (f32, f32) },
@@ -615,6 +630,14 @@ enum Pass {
     Dirt {
         amount: f32,
     },
+    Warp {
+        style: u32,
+        amount: f32,
+        size: f32,
+        speed: f32,
+        at: (f32, f32),
+        time: f32,
+    },
     Rays {
         amount: f32,
         at: (f32, f32),
@@ -721,6 +744,9 @@ impl Pass {
                 style, amount, speed, ..
             } => [53.0, style as f32, amount, speed],
             Pass::Dirt { amount } => [54.0, amount, 0.0, 0.0],
+            Pass::Warp {
+                style, amount, size, ..
+            } => [59.0, style as f32, amount, size],
             Pass::Callout {
                 shape, size, drawn, ..
             } => [56.0, shape as f32, size, drawn],
@@ -765,6 +791,8 @@ impl Pass {
             Pass::Motion { back } => [back[3], back[4], back[5], 0.0],
             // Particles' time.
             Pass::Particles { time, .. } => [time, 0.0, 0.0, 0.0],
+            // A warp's speed, point and time.
+            Pass::Warp { speed, at, time, .. } => [speed, at.0, at.1, time],
             // Where a callout points, or a timer's middle.
             Pass::Callout { at, .. } | Pass::Timer { at, .. } => [at.0, at.1, 0.0, 0.0],
             // A duotone's second colour.
@@ -1203,6 +1231,24 @@ impl Effects {
                     pass(encoder, (&now, None), size, falling, 0)
                 }
                 Effect::Dirt { amount } => pass(encoder, (&now, None), size, Pass::Dirt { amount }, 0),
+                Effect::Warp {
+                    style,
+                    amount,
+                    size: reach,
+                    speed,
+                    at,
+                    time,
+                } => {
+                    let warp = Pass::Warp {
+                        style,
+                        amount,
+                        size: reach,
+                        speed,
+                        at,
+                        time,
+                    };
+                    pass(encoder, (&now, None), size, warp, 0)
+                }
                 Effect::Callout {
                     shape,
                     at,

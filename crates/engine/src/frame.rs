@@ -922,6 +922,46 @@ fn effect_passes(clip: &Clip, at: Time) -> Vec<render::Effect> {
                 size: fraction(t.size),
                 colour: paint(t.colour),
             },
+            project::EffectKind::Wave(f)
+            | project::EffectKind::Haze(f)
+            | project::EffectKind::Frost(f)
+            | project::EffectKind::Drift(f) => render::Effect::Warp {
+                style: match kind {
+                    project::EffectKind::Wave(_) => 0,
+                    project::EffectKind::Haze(_) => 4,
+                    project::EffectKind::Frost(_) => 5,
+                    _ => 6,
+                },
+                amount: fraction(f.amount),
+                size: fraction(f.size),
+                speed: fraction(f.speed),
+                at: (0.5, 0.5),
+                time: since as f32,
+            },
+            project::EffectKind::Ripple(r) => render::Effect::Warp {
+                style: 1,
+                amount: fraction(r.amount),
+                size: fraction(r.size),
+                speed: fraction(r.speed),
+                at: (fraction(r.x), fraction(r.y)),
+                time: since as f32,
+            },
+            project::EffectKind::Swirl(t) | project::EffectKind::Bulge(t) => render::Effect::Warp {
+                style: if matches!(kind, project::EffectKind::Swirl(_)) {
+                    2
+                } else {
+                    3
+                },
+                amount: t.signed() as f32,
+                size: fraction(t.radius),
+                speed: 0.0,
+                at: (fraction(t.x), fraction(t.y)),
+                time: 0.0,
+            },
+            project::EffectKind::Strobe(s) => render::Effect::Wash {
+                amount: if s.dark(since) { fraction(s.amount) } else { 0.0 },
+                colour: [0.0; 3],
+            },
             project::EffectKind::Pulse(p) => render::Effect::Move {
                 scale: 1.0 + 0.25 * fraction(p.zoom) * fraction(p.beat),
                 fixed: (0.5, 0.5),
