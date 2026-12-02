@@ -230,6 +230,33 @@ fn knobs(kind: &EffectKind) -> &'static [(&'static str, Show)] {
             ("", Show::ColourPart),
             ("", Show::ColourPart),
         ],
+        EffectKind::Wave(_) | EffectKind::Haze(_) | EffectKind::Drift(_) => {
+            &[("Amount", Percent), ("Size", Percent), ("Speed", Percent)]
+        }
+        EffectKind::Frost(_) => &[("Amount", Percent), ("Grain", Percent), ("Shimmer", Percent)],
+        EffectKind::Ripple(_) => &[
+            ("Amount", Percent),
+            ("Rings apart", Percent),
+            ("Speed", Percent),
+            ("Across", Percent),
+            ("Down", Percent),
+        ],
+        EffectKind::Swirl(_) => &[
+            ("Turn", Show::Signed),
+            ("Radius", Percent),
+            ("Across", Percent),
+            ("Down", Percent),
+        ],
+        EffectKind::Bulge(_) => &[
+            ("Bulge", Show::Signed),
+            ("Radius", Percent),
+            ("Across", Percent),
+            ("Down", Percent),
+        ],
+        EffectKind::Strobe(_) => &[
+            ("Darkness", Percent),
+            ("Flashes a second", Show::Steps(1.0, 1.0, 14.0)),
+        ],
         EffectKind::Timer(_) => &[
             ("Across", Percent),
             ("Down", Percent),

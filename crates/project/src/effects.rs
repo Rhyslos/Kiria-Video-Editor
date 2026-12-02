@@ -215,11 +215,19 @@ pub enum EffectKind {
     Arrow(Callout),
     Progress(Progress),
     Timer(Timer),
+    Wave(Flow),
+    Ripple(Ripple),
+    Swirl(Twist),
+    Bulge(Twist),
+    Haze(Flow),
+    Frost(Flow),
+    Drift(Flow),
+    Strobe(Strobe),
 }
 
 impl EffectKind {
     /// Every kind there is, with its usual settings: what is added.
-    pub const ALL: [EffectKind; 61] = [
+    pub const ALL: [EffectKind; 69] = [
         EffectKind::Vignette(Vignette::USUAL),
         EffectKind::Grain(Grain::USUAL),
         EffectKind::Sharpen(Sharpen::USUAL),
@@ -281,6 +289,18 @@ impl EffectKind {
         EffectKind::Arrow(Callout::USUAL),
         EffectKind::Progress(Progress::USUAL),
         EffectKind::Timer(Timer::USUAL),
+        EffectKind::Wave(Flow::USUAL),
+        EffectKind::Ripple(Ripple::USUAL),
+        EffectKind::Swirl(Twist::USUAL),
+        EffectKind::Bulge(Twist::USUAL),
+        EffectKind::Haze(Flow::USUAL),
+        EffectKind::Frost(Flow {
+            amount: ONE / 2,
+            size: ONE / 4,
+            speed: 0,
+        }),
+        EffectKind::Drift(Flow::USUAL),
+        EffectKind::Strobe(Strobe::USUAL),
     ];
 
     /// Its name, as the interface shows it.
@@ -347,6 +367,14 @@ impl EffectKind {
             EffectKind::Arrow(_) => "Arrow callout",
             EffectKind::Progress(_) => "Progress bar",
             EffectKind::Timer(_) => "Timer",
+            EffectKind::Wave(_) => "Wave",
+            EffectKind::Ripple(_) => "Ripple",
+            EffectKind::Swirl(_) => "Swirl",
+            EffectKind::Bulge(_) => "Bulge and pinch",
+            EffectKind::Haze(_) => "Heat haze",
+            EffectKind::Frost(_) => "Frosted glass",
+            EffectKind::Drift(_) => "Noise drift",
+            EffectKind::Strobe(_) => "Strobe",
         }
     }
 
@@ -455,6 +483,12 @@ impl EffectKind {
                 t.colour.green,
                 t.colour.blue,
             ],
+            EffectKind::Wave(f) | EffectKind::Haze(f) | EffectKind::Frost(f) | EffectKind::Drift(f) => {
+                vec![f.amount, f.size, f.speed]
+            }
+            EffectKind::Ripple(r) => vec![r.amount, r.size, r.speed, r.x, r.y],
+            EffectKind::Swirl(t) | EffectKind::Bulge(t) => vec![t.amount, t.radius, t.x, t.y],
+            EffectKind::Strobe(s) => vec![s.amount, s.rate],
         }
     }
 
@@ -704,6 +738,42 @@ impl EffectKind {
                 count_up: n[3],
                 colour: Paint::from_numbers(&n[4..7]),
             }),
+            EffectKind::Wave(_) | EffectKind::Haze(_) | EffectKind::Frost(_) | EffectKind::Drift(_) => {
+                let flow = Flow {
+                    amount: n[0],
+                    size: n[1],
+                    speed: n[2],
+                };
+                match self {
+                    EffectKind::Wave(_) => EffectKind::Wave(flow),
+                    EffectKind::Haze(_) => EffectKind::Haze(flow),
+                    EffectKind::Frost(_) => EffectKind::Frost(flow),
+                    _ => EffectKind::Drift(flow),
+                }
+            }
+            EffectKind::Ripple(_) => EffectKind::Ripple(Ripple {
+                amount: n[0],
+                size: n[1],
+                speed: n[2],
+                x: n[3],
+                y: n[4],
+            }),
+            EffectKind::Swirl(_) | EffectKind::Bulge(_) => {
+                let twist = Twist {
+                    amount: n[0],
+                    radius: n[1],
+                    x: n[2],
+                    y: n[3],
+                };
+                match self {
+                    EffectKind::Swirl(_) => EffectKind::Swirl(twist),
+                    _ => EffectKind::Bulge(twist),
+                }
+            }
+            EffectKind::Strobe(_) => EffectKind::Strobe(Strobe {
+                amount: n[0],
+                rate: n[1],
+            }),
         }
     }
 
@@ -791,6 +861,14 @@ impl EffectKind {
             EffectKind::Timer(t) => {
                 shares("Timer", &[t.x, t.y, t.size, t.count_up]).and_then(|()| t.colour.check("Timer"))
             }
+            EffectKind::Wave(f) | EffectKind::Haze(f) | EffectKind::Frost(f) | EffectKind::Drift(f) => {
+                shares(self.name(), &[f.amount, f.size, f.speed])
+            }
+            EffectKind::Ripple(r) => shares("Ripple", &[r.amount, r.size, r.speed, r.x, r.y]),
+            EffectKind::Swirl(t) | EffectKind::Bulge(t) => {
+                shares(self.name(), &[t.amount, t.radius, t.x, t.y])
+            }
+            EffectKind::Strobe(s) => shares("Strobe", &[s.amount, s.rate]),
         }
     }
 }
@@ -1849,6 +1927,111 @@ impl Timer {
     };
 }
 
+/// The picture pushed about as it flows: in waves, shimmering as over hot
+/// ground, through frosted glass or drifting (format 63), by its kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Flow {
+    /// How far: 0 to [`ONE`].
+    pub amount: i32,
+    /// How large its waves or grains: 0 (fine) to [`ONE`] (large).
+    pub size: i32,
+    /// How fast it moves: 0 (still) to [`ONE`].
+    pub speed: i32,
+}
+
+impl Flow {
+    pub const USUAL: Flow = Flow {
+        amount: ONE / 2,
+        size: ONE / 2,
+        speed: ONE / 2,
+    };
+}
+
+/// Rings spreading out from a point, as on water (format 63).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ripple {
+    /// How far: 0 to [`ONE`].
+    pub amount: i32,
+    /// How far apart the rings: 0 (close) to [`ONE`] (far).
+    pub size: i32,
+    /// How fast they spread: 0 (still) to [`ONE`].
+    pub speed: i32,
+    /// Where they start: shares of the picture's width and height.
+    pub x: i32,
+    pub y: i32,
+}
+
+impl Ripple {
+    pub const USUAL: Ripple = Ripple {
+        amount: ONE / 2,
+        size: ONE / 2,
+        speed: ONE / 2,
+        x: ONE / 2,
+        y: ONE / 2,
+    };
+}
+
+/// The picture turned round a point (a swirl) or swollen out from it and
+/// drawn in towards it (bulge and pinch), most at the point and none past
+/// its radius (format 63).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Twist {
+    /// How much: 0 (all the way one way: anticlockwise, or pinched) to
+    /// [`ONE`] (all the way the other: clockwise, or bulging); a half is
+    /// nothing.
+    pub amount: i32,
+    /// How far from the point it reaches: 0 to [`ONE`] (the picture's
+    /// height).
+    pub radius: i32,
+    /// The point: shares of the picture's width and height.
+    pub x: i32,
+    pub y: i32,
+}
+
+impl Twist {
+    pub const USUAL: Twist = Twist {
+        amount: ONE * 3 / 4,
+        radius: ONE / 2,
+        x: ONE / 2,
+        y: ONE / 2,
+    };
+
+    /// The amount from -1 to 1, 0 nothing.
+    pub fn signed(&self) -> f64 {
+        f64::from(self.amount.clamp(0, ONE)) / f64::from(ONE) * 2.0 - 1.0
+    }
+}
+
+/// The picture flashing dark and back, as under a strobe light (format 63).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Strobe {
+    /// How dark it goes: 0 to [`ONE`] (black).
+    pub amount: i32,
+    /// How many flashes a second: 0 (one) to [`ONE`] (fifteen), in whole
+    /// steps.
+    pub rate: i32,
+}
+
+impl Strobe {
+    pub const USUAL: Strobe = Strobe {
+        amount: ONE,
+        rate: ONE * 3 / 14,
+    };
+
+    /// Flashes a second: 1 to 15.
+    pub fn per_second(&self) -> f64 {
+        1.0 + (f64::from(self.rate.clamp(0, ONE)) / f64::from(ONE) * 14.0).round()
+    }
+
+    /// Whether it is dark `since` seconds into the clip: the second half of
+    /// each flash, worked out in whole hundred-thousandths of a flash so
+    /// preview and export agree.
+    pub fn dark(&self, since: f64) -> bool {
+        let flashes = (since.max(0.0) * self.per_second() * 100_000.0).round() as i64;
+        flashes % 100_000 >= 50_000
+    }
+}
+
 /// Where in the picture an effect applies: a box, its left and top edge and
 /// its size, each a share of the picture's width or height in millionths.
 /// The whole picture is (0, 0, [`ONE`], [`ONE`]).
@@ -1985,6 +2168,46 @@ fn out_of_range(effect: &str) -> AppError {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_strobe_is_dark_the_second_half_of_each_flash() {
+        let strobe = Strobe {
+            amount: ONE,
+            rate: ONE * 3 / 14,
+        };
+        assert_eq!(strobe.per_second(), 4.0);
+        assert!(!strobe.dark(0.0));
+        assert!(!strobe.dark(0.1));
+        assert!(strobe.dark(0.13));
+        assert!(!strobe.dark(0.25));
+        assert_eq!(
+            Strobe {
+                amount: ONE,
+                rate: ONE
+            }
+            .per_second(),
+            15.0
+        );
+        assert_eq!(Strobe { amount: ONE, rate: 0 }.per_second(), 1.0);
+    }
+
+    #[test]
+    fn a_twist_is_nothing_halfway() {
+        let twist = Twist {
+            amount: ONE / 2,
+            ..Twist::USUAL
+        };
+        assert_eq!(twist.signed(), 0.0);
+        assert_eq!(
+            Twist {
+                amount: 0,
+                ..Twist::USUAL
+            }
+            .signed(),
+            -1.0
+        );
+    }
+
     use super::*;
 
     #[test]

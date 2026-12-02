@@ -444,6 +444,84 @@ fn effect(p: &Painter, r: Rect, kind: EffectKind) {
                 Color32::WHITE,
             );
         }
+        EffectKind::Wave(_) | EffectKind::Haze(_) | EffectKind::Drift(_) => {
+            // Lines across, bent as the picture is.
+            let (rows, bend, colour) = match kind {
+                EffectKind::Wave(_) => (5, 0.06, Color32::from_white_alpha(170)),
+                EffectKind::Haze(_) => (8, 0.02, Color32::from_rgba_unmultiplied(255, 220, 170, 110)),
+                _ => (4, 0.1, Color32::from_rgba_unmultiplied(220, 200, 255, 140)),
+            };
+            for row in 0..rows {
+                let y = (row as f32 + 0.5) / rows as f32;
+                let points: Vec<Pos2> = (0..=24)
+                    .map(|i| {
+                        let x = i as f32 / 24.0;
+                        let turns = if rows > 6 { 9.0 } else { 2.0 };
+                        at(
+                            r,
+                            x,
+                            y + bend * (x * std::f32::consts::TAU * turns + row as f32).sin(),
+                        )
+                    })
+                    .collect();
+                p.add(egui::Shape::line(points, Stroke::new(1.2, colour)));
+            }
+        }
+        EffectKind::Ripple(_) => {
+            for i in 1..5 {
+                p.circle_stroke(
+                    at(r, 0.5, 0.5),
+                    r.height() * 0.12 * i as f32,
+                    Stroke::new(1.2, Color32::from_white_alpha(200 - i * 35)),
+                );
+            }
+        }
+        EffectKind::Swirl(_) => {
+            let middle = at(r, 0.5, 0.5);
+            let points: Vec<Pos2> = (0..=60)
+                .map(|i| {
+                    let t = i as f32 / 60.0;
+                    let angle = t * std::f32::consts::TAU * 2.5;
+                    middle + vec2(angle.cos(), angle.sin()) * r.height() * 0.45 * t
+                })
+                .collect();
+            p.add(egui::Shape::line(points, Stroke::new(1.6, Color32::WHITE)));
+        }
+        EffectKind::Bulge(_) => {
+            // A grid swollen out round the middle.
+            let middle = at(r, 0.5, 0.5);
+            let swell = |q: Pos2| {
+                let d = q - middle;
+                let t = (d.length() / (r.height() * 0.6)).min(1.0);
+                middle + d * t.powf(-0.35).min(2.0) * t.max(0.0001).powf(0.35)
+            };
+            for i in 0..=6 {
+                let f = i as f32 / 6.0;
+                let across: Vec<Pos2> = (0..=20).map(|j| swell(at(r, j as f32 / 20.0, f))).collect();
+                let down: Vec<Pos2> = (0..=20).map(|j| swell(at(r, f, j as f32 / 20.0))).collect();
+                let line = Stroke::new(1.0, Color32::from_white_alpha(150));
+                p.add(egui::Shape::line(across, line));
+                p.add(egui::Shape::line(down, line));
+            }
+        }
+        EffectKind::Frost(_) => {
+            p.rect_filled(r, 0.0, Color32::from_white_alpha(40));
+            for i in 0..60u32 {
+                let x = ((i * 37) % 61) as f32 / 61.0;
+                let y = ((i * 53) % 47) as f32 / 47.0;
+                p.circle_filled(at(r, x, y), 1.2, Color32::from_white_alpha(120));
+            }
+        }
+        EffectKind::Strobe(_) => {
+            p.rect_filled(Rect::from_min_max(r.min, at(r, 0.5, 1.0)), 0.0, Color32::BLACK);
+            let bolt = [
+                at(r, 0.56, 0.15),
+                at(r, 0.46, 0.55),
+                at(r, 0.54, 0.55),
+                at(r, 0.44, 0.9),
+            ];
+            p.add(egui::Shape::line(bolt.to_vec(), Stroke::new(2.0, Color32::WHITE)));
+        }
         EffectKind::Dirt(_) => {
             scene(p, r, SKY, GROUND);
             for (x, y, s) in [(0.25, 0.3, 0.2), (0.7, 0.6, 0.25), (0.55, 0.25, 0.12)] {

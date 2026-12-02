@@ -106,10 +106,11 @@ impl Item {
 pub const RECENT: usize = 5;
 
 /// The groups, in the order shown.
-const GROUPS: [&str; 9] = [
+const GROUPS: [&str; 10] = [
     "Gaming",
     "Overlays",
     "Motion",
+    "Distort",
     "Frame",
     "Keying",
     "Colour",
@@ -206,6 +207,14 @@ fn about(kind: &EffectKind) -> (&'static str, &'static str) {
         EffectKind::Frame(_) => ("Overlays", "A box drawn on round something to look at"),
         EffectKind::Arrow(_) => ("Overlays", "An arrow drawn on, pointing at something"),
         EffectKind::Progress(_) => ("Overlays", "A bar along the bottom filling up over the clip"),
+        EffectKind::Wave(_) => ("Distort", "Rippling in waves, as seen through water"),
+        EffectKind::Ripple(_) => ("Distort", "Rings spreading out from a point, as on a pond"),
+        EffectKind::Swirl(_) => ("Distort", "Twisted round a point, as down a plughole"),
+        EffectKind::Bulge(_) => ("Distort", "Swollen out from a point, or pinched in"),
+        EffectKind::Haze(_) => ("Distort", "Shimmering, as over hot ground"),
+        EffectKind::Frost(_) => ("Distort", "Seen through frosted glass"),
+        EffectKind::Drift(_) => ("Distort", "Slowly drifting and bending, as in a dream"),
+        EffectKind::Strobe(_) => ("Distort", "Flashing dark and back, as under a strobe light"),
         EffectKind::Timer(_) => (
             "Overlays",
             "A digital clock counting down to the clip's end, or up",

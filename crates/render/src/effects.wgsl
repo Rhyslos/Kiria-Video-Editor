@@ -1400,6 +1400,84 @@ fn motion(at: vec2<f32>) -> vec4<f32> {
     return sum / 24.0;
 }
 
+// A smooth noise 0-1 over the plane, one value a unit apart, eased
+// between.
+fn soft_noise(q: vec2<f32>, seed: u32) -> f32 {
+    let c = floor(q);
+    let f = fract(q);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = hash2(c, seed).x;
+    let b = hash2(c + vec2<f32>(1.0, 0.0), seed).x;
+    let d = hash2(c + vec2<f32>(0.0, 1.0), seed).x;
+    let e = hash2(c + vec2<f32>(1.0, 1.0), seed).x;
+    return mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
+}
+
+// 59: the picture pushed about, `style` (y): 0 in waves, 1 in rings from
+// a point, 2 swirled round it, 3 bulging out from it (pinched in when
+// `amount` is negative), 4 shimmering as over hot ground, 5 through
+// frosted glass, 6 drifting. `amount` (z), `size` (w), and the speed,
+// point and time in the third row (spot). Worked out in pixels against
+// the picture's height, so it looks the same at any size; taken from
+// inside the picture, so its edges stay and nothing is see-through.
+fn warped(at: vec2<f32>) -> vec4<f32> {
+    let style = i32(round(it.kind_numbers.y));
+    let amount = it.kind_numbers.z;
+    let size = it.kind_numbers.w;
+    let speed = it.spot.x;
+    let time = it.spot.w;
+    let px = it.linear_size_seed.yz;
+    let h = px.y;
+    let p = at * px;
+    let c = it.spot.yz * px;
+    let d = p - c;
+    let r = length(d);
+    var taken_from = p;
+    if style == 0 {
+        let wave = mix(0.05, 0.8, size) * h;
+        let phase = time * speed * 8.0;
+        let push = vec2<f32>(
+            sin(6.2831853 * p.y / wave + phase),
+            0.35 * sin(6.2831853 * p.x / (wave * 1.3) + phase * 0.8),
+        );
+        taken_from = p + push * amount * 0.03 * h;
+    } else if style == 1 {
+        let apart = mix(0.02, 0.3, size) * h;
+        let ring = sin(6.2831853 * r / apart - time * speed * 12.0);
+        let fade = 1.0 / (1.0 + r / (0.5 * h));
+        taken_from = p + d / max(r, 0.001) * ring * amount * 0.02 * h * fade;
+    } else if style == 2 {
+        let t = clamp(1.0 - r / max(size * h, 1.0), 0.0, 1.0);
+        let a = amount * 6.2831853 * t * t;
+        let cs = cos(a);
+        let sn = sin(a);
+        taken_from = c + vec2<f32>(d.x * cs - d.y * sn, d.x * sn + d.y * cs);
+    } else if style == 3 {
+        // Taken from nearer the point to swell (or further to pinch),
+        // most at it and smoothly less to the radius, never folding over.
+        let t = clamp(r / max(size * h, 1.0), 0.0, 1.0);
+        taken_from = c + d * (1.0 - 0.8 * amount * (1.0 - t) * (1.0 - t));
+    } else if style == 4 {
+        let q = vec2<f32>(
+            p.x / (mix(0.01, 0.08, size) * h),
+            p.y / (mix(0.02, 0.15, size) * h) + time * speed * 4.0,
+        );
+        let n = vec2<f32>(soft_noise(q, 3u), soft_noise(q, 11u)) - 0.5;
+        taken_from = p + n * amount * 0.012 * h;
+    } else if style == 5 {
+        let grain = max(mix(1.0, 6.0, size) * scale(), 1.0);
+        let tick = floor(time * speed * 12.0);
+        let j = hash2(floor(p / grain) + vec2<f32>(tick * 31.0, 0.0), 7u) - 0.5;
+        taken_from = p + j * amount * 0.04 * h;
+    } else {
+        let q = p / (mix(0.1, 0.6, size) * h) + vec2<f32>(0.5, 0.3) * time * speed;
+        let n = vec2<f32>(soft_noise(q, 5u), soft_noise(q, 13u)) - 0.5;
+        taken_from = p + n * amount * 0.08 * h;
+    }
+    let taken = clamp(taken_from / px, vec2<f32>(0.0), vec2<f32>(1.0));
+    return textureSampleLevel(source, smooth_sampler, taken, 0.0);
+}
+
 @fragment
 fn effect(in: Corner) -> @location(0) vec4<f32> {
     let kind = i32(round(it.kind_numbers.x));
@@ -1462,6 +1540,9 @@ fn effect(in: Corner) -> @location(0) vec4<f32> {
     }
     if kind == 42 {
         return textureSampleLevel(source, smooth_sampler, in.at, 0.0) * shaped(in.at);
+    }
+    if kind == 59 {
+        return warped(in.at);
     }
     if kind == 27 {
         return lensed(in.at);

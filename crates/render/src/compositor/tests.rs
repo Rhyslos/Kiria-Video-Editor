@@ -2242,3 +2242,61 @@ fn callouts_draw_on_and_a_bar_and_a_timer_show_where_they_say() {
     assert!(lit > 40, "its digits are lit: {lit}");
     assert_eq!(timer.at(2, 2), plain.at(2, 2), "away from it, as it was");
 }
+
+#[test]
+fn warps_push_the_picture_about_and_keep_its_edges() {
+    let Some(gpu) = gpu() else { return };
+    let size = (96, 54);
+    // Stripes down, so a push across shows.
+    let stripes = |x: u32, _: u32| if (x / 6).is_multiple_of(2) { 230 } else { 90 };
+    let plain = with_effects(&gpu, Working::Linear, size, stripes, &[]);
+    let warp = |style, amount, time| {
+        with_effects(
+            &gpu,
+            Working::Linear,
+            size,
+            stripes,
+            &[crate::Effect::Warp {
+                style,
+                amount,
+                size: 0.5,
+                speed: 1.0,
+                at: (0.5, 0.5),
+                time,
+            }],
+        )
+    };
+    for style in 0..7 {
+        let now = warp(style, 1.0, 1.0);
+        assert_ne!(reds(&now), reds(&plain), "style {style} moves the picture");
+        assert_eq!(
+            reds(&now),
+            reds(&warp(style, 1.0, 1.0)),
+            "style {style}: the same each time"
+        );
+        assert_eq!(
+            reds(&warp(style, 0.0, 1.0)),
+            reds(&plain),
+            "style {style}: none at none"
+        );
+        for (x, y) in [(0, 0), (95, 0), (0, 53), (95, 53)] {
+            // Every stripe is grey or brighter: black would be a hole.
+            assert!(
+                now.at(x, y)[0] >= 40,
+                "style {style}: nothing see-through at {x}, {y}"
+            );
+        }
+    }
+    // Waves, ripples, haze and drift move with time; a swirl and a bulge
+    // stay as they are.
+    for style in [0, 1, 4, 6] {
+        assert_ne!(
+            reds(&warp(style, 1.0, 1.0)),
+            reds(&warp(style, 1.0, 1.4)),
+            "style {style} moves"
+        );
+    }
+    assert_eq!(reds(&warp(2, 1.0, 1.0)), reds(&warp(2, 1.0, 3.0)));
+    // A swirl one way is not the swirl the other.
+    assert_ne!(reds(&warp(2, 1.0, 0.0)), reds(&warp(2, -1.0, 0.0)));
+}
