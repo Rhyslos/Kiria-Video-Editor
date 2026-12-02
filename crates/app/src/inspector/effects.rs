@@ -253,6 +253,12 @@ fn knobs(kind: &EffectKind) -> &'static [(&'static str, Show)] {
             ("Across", Percent),
             ("Down", Percent),
         ],
+        EffectKind::Echo(_) => &[
+            ("Amount", Percent),
+            ("Copies", Show::Steps(1.0, 1.0, 7.0)),
+            ("Apart", Show::Seconds(1.0)),
+            ("Trails", Switch),
+        ],
         EffectKind::Strobe(_) => &[
             ("Darkness", Percent),
             ("Flashes a second", Show::Steps(1.0, 1.0, 14.0)),

@@ -8,6 +8,7 @@ use project::{
 };
 use render::{Area, Colour, Part, Placement};
 
+mod echo;
 mod motion;
 mod transition;
 
@@ -244,18 +245,22 @@ fn seen(project: &Project, sequence: &Sequence, at: Time, depth: usize) -> (Vec<
         };
         let hides = match clip.kind {
             ClipKind::File => {
-                let Some(layer) = project
+                let Some((media, layer)) = project
                     .media
                     .get(&clip.media)
-                    .and_then(|media| layer(clip, media, size, at))
+                    .and_then(|media| Some((media, layer(clip, media, size, at)?)))
                 else {
                     continue;
                 };
                 if layer.opacity <= 0.0 {
                     continue;
                 }
-                let hides = layer.hides_what_is_below(size);
-                nodes.push(Node::Picture(layer));
+                // With its echo's copies, bottom first.
+                let drawn = echo::layers(clip, media, size, at, layer);
+                let hides = drawn
+                    .first()
+                    .is_some_and(|bottom| bottom.hides_what_is_below(size));
+                nodes.extend(drawn.into_iter().rev().map(Node::Picture));
                 hides
             }
             ClipKind::Timeline(id) => {
@@ -983,6 +988,8 @@ fn effect_passes(clip: &Clip, at: Time) -> Vec<render::Effect> {
                 threshold: fraction(i.threshold),
                 invert: i.is_inverted(),
             },
+            // Drawn as copies of the clip at earlier moments (`echo`).
+            project::EffectKind::Echo(_) => continue,
             // Worked out once every pass is known (`motion::blur`).
             project::EffectKind::Motion(_) => render::Effect::Motion {
                 back: render::Effect::STILL,
@@ -1115,7 +1122,7 @@ pub fn colour(look: &Look) -> Colour {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use project::{
         Command, Fingerprint, MediaInfo, MediaKind, Rate, SequenceSettings, TrackId, TrackKind, VideoStream,
@@ -1146,6 +1153,14 @@ mod tests {
                 stated_length: None,
             },
         }
+    }
+
+    /// A ten-second 1080p clip on V1 from the timeline's start.
+    pub(crate) fn project_with_a_long_clip() -> Project {
+        import(
+            &Project::new("T", SequenceSettings::GAME_CLIP),
+            media("a.mkv", (1920, 1080), 0),
+        )
     }
 
     fn import(project: &Project, media: MediaRef) -> Project {
