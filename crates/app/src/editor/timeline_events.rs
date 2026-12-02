@@ -147,8 +147,11 @@ impl Editor {
                 }
             }
             E::DropEffect { effect, clip } => {
-                if let Some(kind) = crate::effects_drawer::by_index(effect) {
-                    self.add_effect(kind, project::ClipId(clip));
+                use crate::effects_drawer::Dropped;
+                match crate::effects_drawer::dropped(effect) {
+                    Some(Dropped::Effect(kind)) => self.add_effect(kind, project::ClipId(clip)),
+                    Some(Dropped::Frame(frame)) => self.add_frame(frame, project::ClipId(clip)),
+                    None => {}
                 }
             }
             E::DropTitle { title, at, track } => {

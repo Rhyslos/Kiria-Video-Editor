@@ -25,6 +25,7 @@ pub fn draw(p: &Painter, r: Rect, item: Item) {
         }
         Item::Transition(kind) => transition(&p, r, kind),
         Item::Title(style) => title(&p, r, style),
+        Item::Frame(frame) => webcam(&p, r, frame),
     }
     p.rect_stroke(
         r,
@@ -1127,6 +1128,60 @@ fn title(p: &Painter, r: Rect, style: TitleStyle) {
     }
 }
 
+/// A game behind, and a facecam in a corner in the frame's look.
+fn webcam(p: &Painter, r: Rect, frame: super::Frame) {
+    use super::Frame;
+    scene(p, r, Color32::from_rgb(40, 52, 88), Color32::from_rgb(52, 92, 60));
+    let cam = Rect::from_min_max(at(r, 0.52, 0.42), at(r, 0.92, 0.88));
+    let cam = match frame {
+        Frame::Round => Rect::from_center_size(cam.center(), vec2(cam.height(), cam.height())),
+        _ => cam,
+    };
+    let round = match frame {
+        Frame::Round => cam.height() / 2.0,
+        Frame::Thick => 1.0,
+        _ => cam.height() * 0.18,
+    };
+    let [red, green, blue] = frame.colour();
+    let colour = Color32::from_rgb(red, green, blue);
+    match frame {
+        Frame::Neon => {
+            for grow in [5.0, 3.5, 2.0] {
+                p.rect_filled(cam.expand(grow), round + grow, colour.gamma_multiply(0.18));
+            }
+        }
+        Frame::Floating => {
+            p.rect_filled(
+                cam.translate(vec2(0.0, 5.0)).expand(1.5),
+                round,
+                Color32::from_black_alpha(120),
+            );
+        }
+        _ => {
+            p.rect_filled(
+                cam.translate(vec2(2.5, 2.5)),
+                round,
+                Color32::from_black_alpha(120),
+            );
+        }
+    }
+    p.rect_filled(cam, round, Color32::from_rgb(196, 168, 150));
+    // A head and shoulders.
+    p.circle_filled(
+        cam.center() - vec2(0.0, cam.height() * 0.1),
+        cam.height() * 0.2,
+        Color32::from_rgb(120, 90, 74),
+    );
+    let width = match frame {
+        Frame::Floating => 0.0,
+        Frame::Thick => 3.0,
+        _ => 1.5,
+    };
+    if width > 0.0 {
+        p.rect_stroke(cam, round, Stroke::new(width, colour), egui::StrokeKind::Outside);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1139,6 +1194,7 @@ mod tests {
             .map(Item::Effect)
             .chain(TransitionKind::every().map(Item::Transition))
             .chain(TitleStyle::ALL.into_iter().map(Item::Title))
+            .chain(crate::effects_drawer::Frame::ALL.into_iter().map(Item::Frame))
             .collect();
         let output = ctx.run_ui(egui::RawInput::default(), |ui| {
             for (i, item) in items.iter().enumerate() {

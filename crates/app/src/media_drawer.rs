@@ -53,6 +53,8 @@ pub enum Picked {
     AddTransition(project::TransitionKind),
     /// Add a title of this layout at the playhead (the Effects side).
     AddTitle(project::TitleStyle),
+    /// Put this webcam frame's effects on the selected picture.
+    AddFrame(crate::effects_drawer::frames::Frame),
     /// Show the Effects side as tiles (true) or rows: a setting.
     EffectTiles(bool),
 }
@@ -193,10 +195,12 @@ impl MediaDrawer {
                 crate::effects_drawer::Asked::Add(kind) => Picked::AddEffect(kind),
                 crate::effects_drawer::Asked::AddTransition(kind) => Picked::AddTransition(kind),
                 crate::effects_drawer::Asked::AddTitle(style) => Picked::AddTitle(style),
+                crate::effects_drawer::Asked::AddFrame(frame) => Picked::AddFrame(frame),
                 crate::effects_drawer::Asked::Tiles(tiles) => Picked::EffectTiles(tiles),
             });
         }
         self.effects.previewing = None;
+        self.effects.previewing_frame = None;
         let mut ran = None;
         ui.horizontal(|ui| {
             ran = more_menu(ui);

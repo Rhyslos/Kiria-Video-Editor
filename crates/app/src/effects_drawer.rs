@@ -5,9 +5,14 @@
 //! pointer rests on it, with no undo step until it is added. Transitions
 //! are in a group of their own: dragged onto a cut
 //! (`ui_kit::DraggedTransition`), or double-clicked to go into the
-//! selected clip from the one before it.
+//! selected clip from the one before it. Webcam frames (`frames`) put a
+//! few effects on at once, dragged as effects are (numbered from
+//! [`FRAMES_FROM`]).
 
+pub mod frames;
 mod thumbs;
+
+use frames::Frame;
 
 use std::collections::HashSet;
 
@@ -74,6 +79,7 @@ enum Item {
     Effect(EffectKind),
     Transition(TransitionKind),
     Title(TitleStyle),
+    Frame(Frame),
 }
 
 impl Item {
@@ -82,6 +88,7 @@ impl Item {
             Item::Effect(kind) => kind.name(),
             Item::Transition(kind) => kind.name(),
             Item::Title(style) => style.name(),
+            Item::Frame(frame) => frame.name(),
         }
     }
 
@@ -90,6 +97,7 @@ impl Item {
             Item::Effect(kind) => about(&kind).1,
             Item::Transition(kind) => transition_line(kind),
             Item::Title(style) => title_line(style),
+            Item::Frame(frame) => frame.line(),
         }
     }
 }
@@ -216,6 +224,8 @@ pub enum Asked {
     AddTransition(TransitionKind),
     /// Add a title of this layout at the playhead.
     AddTitle(TitleStyle),
+    /// Put this webcam frame's effects on the selected picture.
+    AddFrame(Frame),
     /// Show them as tiles (true) or rows: a setting.
     Tiles(bool),
 }
@@ -227,10 +237,38 @@ pub struct EffectsDrawer {
     pub find: String,
     /// The effect the pointer rests on, previewed on the selected picture.
     pub previewing: Option<EffectKind>,
+    /// The webcam frame the pointer rests on, previewed the same way.
+    pub previewing_frame: Option<Frame>,
     /// Shown as a grid of tiles rather than rows (a setting, set by the page).
     pub tiles: bool,
     /// The groups folded away, by title, for the session.
     folded: HashSet<String>,
+}
+
+/// Where webcam frames start among the numbers an effect's drag carries:
+/// a frame is dragged as `DraggedEffect(FRAMES_FROM + its place)`.
+pub const FRAMES_FROM: u32 = 10_000;
+
+/// What a dragged effect's number stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dropped {
+    Effect(EffectKind),
+    Frame(Frame),
+}
+
+/// An effect or a webcam frame by the number its drag carries.
+pub fn dropped(index: u32) -> Option<Dropped> {
+    match index.checked_sub(FRAMES_FROM) {
+        Some(frame) => frames::by_index(frame).map(Dropped::Frame),
+        None => by_index(index).map(Dropped::Effect),
+    }
+}
+
+/// Whether a webcam frame matches the words of `find`.
+fn frame_matches(frame: Frame, find: &str) -> bool {
+    let text = format!("{} webcam facecam frames border {}", frame.name(), frame.line()).to_lowercase();
+    find.split_whitespace()
+        .all(|word| text.contains(&word.to_lowercase()))
 }
 
 /// An effect by its place in [`EffectKind::ALL`], as a drag carries it.
@@ -303,6 +341,7 @@ impl EffectsDrawer {
         recent: &[String],
     ) -> Option<Asked> {
         self.previewing = None;
+        self.previewing_frame = None;
         let mut asked = None;
         ui.horizontal(|ui| {
             for (tiles, label, tip) in [
@@ -371,6 +410,15 @@ impl EffectsDrawer {
                 if !titles.is_empty() {
                     any = true;
                     self.group(ui, theme, "Titles", &titles, true, &mut asked);
+                }
+                let frames: Vec<Item> = Frame::ALL
+                    .into_iter()
+                    .filter(|f| frame_matches(*f, &self.find))
+                    .map(Item::Frame)
+                    .collect();
+                if !frames.is_empty() {
+                    any = true;
+                    self.group(ui, theme, "Webcam frames", &frames, selected, &mut asked);
                 }
                 for group in GROUPS {
                     let kinds: Vec<Item> = EffectKind::ALL
@@ -475,6 +523,10 @@ impl EffectsDrawer {
                 let index = TitleStyle::ALL.iter().position(|s| *s == style).unwrap_or(0) as u32;
                 response.dnd_set_drag_payload(DraggedTitle(index));
             }
+            Item::Frame(frame) => {
+                let index = Frame::ALL.iter().position(|f| *f == frame).unwrap_or(0) as u32;
+                response.dnd_set_drag_payload(DraggedEffect(FRAMES_FROM + index));
+            }
         }
         let lit = response.hovered() || response.dragged();
         if lit {
@@ -486,6 +538,13 @@ impl EffectsDrawer {
             && !response.dragged()
         {
             self.previewing = Some(kind);
+        }
+        if let Item::Frame(frame) = item
+            && response.hovered()
+            && selected
+            && !response.dragged()
+        {
+            self.previewing_frame = Some(frame);
         }
         let painter = ui.painter_at(rect);
         let tile = size.y >= TILE_HEIGHT;
@@ -539,7 +598,7 @@ impl EffectsDrawer {
                 ),
             };
             let tip = match item {
-                Item::Effect(_) => "Add to the selected clip",
+                Item::Effect(_) | Item::Frame(_) => "Add to the selected clip",
                 Item::Transition(_) => "Put it into the selected clip, from the clip before it",
                 Item::Title(_) => "Add it at the playhead",
             };
@@ -561,6 +620,7 @@ impl EffectsDrawer {
                     Item::Effect(kind) => Asked::Add(kind),
                     Item::Transition(kind) => Asked::AddTransition(kind),
                     Item::Title(style) => Asked::AddTitle(style),
+                    Item::Frame(frame) => Asked::AddFrame(frame),
                 });
             }
         }
@@ -641,6 +701,18 @@ mod tests {
             assert_eq!(by_name(kind.name()), Some(*kind));
         }
         assert_eq!(by_index(99), None);
+    }
+
+    #[test]
+    fn frames_travel_past_the_effects() {
+        assert!(EffectKind::ALL.len() < FRAMES_FROM as usize);
+        assert_eq!(dropped(0), Some(Dropped::Effect(EffectKind::ALL[0])));
+        for (i, frame) in Frame::ALL.iter().enumerate() {
+            assert_eq!(dropped(FRAMES_FROM + i as u32), Some(Dropped::Frame(*frame)));
+        }
+        assert_eq!(dropped(FRAMES_FROM + 99), None);
+        assert!(frame_matches(Frame::Neon, "facecam"));
+        assert!(!frame_matches(Frame::Soft, "cyan"));
     }
 
     #[test]
