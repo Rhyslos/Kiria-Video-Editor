@@ -66,7 +66,28 @@ pub struct Mixer {
     lane: u8,
     /// Clips' own EQ and clean-up as they run (`crate::clip_fx`).
     chains: crate::clip_fx::Chains,
+    /// Reverse reverb swells worked out, most recent first.
+    swells: Vec<(SwellKey, std::sync::Arc<[f32]>)>,
 }
+
+/// A clip's swell is worked out again only when what it is made from
+/// changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SwellKey {
+    clip: ClipId,
+    media: MediaId,
+    stream: u32,
+    source_in: Time,
+    speed: Speed,
+    swell: project::clip_fx::Swell,
+}
+
+/// How many clips keep their swell.
+const KEPT_SWELLS: usize = 8;
+
+/// The decoder lane a swell's opening is read on, apart from the clip's own
+/// (lanes 0 and 1) so reading it never makes the clip jump.
+const SWELL_LANE: u8 = 2;
 
 /// A decoder's file, stream, the rate it reads at (a clip at another speed
 /// reads its file at another rate) and its lane: the two clips either side
@@ -156,6 +177,7 @@ impl Mixer {
             replaced: 0,
             lane: 0,
             chains: Default::default(),
+            swells: Vec::new(),
         }
     }
 
@@ -219,6 +241,9 @@ impl Mixer {
             if clip.sound.is_silent() {
                 continue;
             }
+            if head.is_none() {
+                self.add_swell(project, clip, start, gain, out);
+            }
             let tail = track
                 .clips
                 .get(i + 1)
@@ -281,6 +306,72 @@ impl Mixer {
             }
             self.scratch = scratch;
         }
+    }
+
+    /// Adds `clip`'s reverse reverb swell, times `gain` and its own volume
+    /// and pan, to `out` (from `start` seconds on) where it falls: in the
+    /// stretch before the clip, its last sample just before the clip's
+    /// first. Placed by whole samples, so it is the same however the
+    /// timeline is cut into stretches. Only for a file played at one speed.
+    fn add_swell(&mut self, project: &Project, clip: &Clip, start: f64, gain: f32, out: &mut [f32]) {
+        let length = clip.fx.swell.length().as_secs_f64();
+        if length <= 0.0 || !clip.ramp.is_empty() || clip.nested().is_some() {
+            return;
+        }
+        let rate = f64::from(self.rate);
+        let frames = out.len() / CHANNELS;
+        let first = (start * rate).round() as i64;
+        let begins = (clip.start.as_secs_f64() * rate).round() as i64;
+        let before = (length * rate).round() as i64;
+        // The stretch's samples the swell is heard in.
+        let (from, to) = ((begins - before).max(first), begins.min(first + frames as i64));
+        if from >= to {
+            return;
+        }
+        let Some(media) = project.media.get(&clip.media) else {
+            return;
+        };
+        let swell = self.swell_of(clip, media, before as usize);
+        let (left, right) = Shape::of(clip).map_or((1.0, 1.0), |s| (s.left, s.right));
+        for t in from..to {
+            let k = (before - (begins - t)) as usize;
+            let i = (t - first) as usize;
+            if let (Some(l), Some(r)) = (swell.get(k * CHANNELS), swell.get(k * CHANNELS + 1)) {
+                out[i * CHANNELS] += l * left * gain;
+                out[i * CHANNELS + 1] += r * right * gain;
+            }
+        }
+    }
+
+    /// `clip`'s swell, `before` sample frames long: kept, or worked out
+    /// from its opening read on a lane of its own.
+    fn swell_of(&mut self, clip: &Clip, media: &MediaRef, before: usize) -> std::sync::Arc<[f32]> {
+        let key = SwellKey {
+            clip: clip.id,
+            media: clip.media,
+            stream: clip.stream,
+            source_in: clip.source_in,
+            speed: clip.speed,
+            swell: clip.fx.swell,
+        };
+        if let Some(at) = self.swells.iter().position(|(k, _)| *k == key) {
+            let kept = self.swells.remove(at);
+            let swell = kept.1.clone();
+            self.swells.insert(0, kept);
+            return swell;
+        }
+        let opening_frames = (crate::swell::OPENING_SECONDS * f64::from(self.rate)).round() as usize;
+        let mut opening = vec![0.0f32; opening_frames * CHANNELS];
+        let lane = std::mem::replace(&mut self.lane, SWELL_LANE);
+        let cs = clip.start.as_secs_f64();
+        let got = self.file_sound(clip, media, cs, cs, &mut opening);
+        self.lane = lane;
+        opening[got * CHANNELS..].fill(0.0);
+        only_numbers(&mut opening);
+        let swell: std::sync::Arc<[f32]> = crate::swell::reversed_tail(self.rate, &opening, before).into();
+        self.swells.insert(0, (key, swell.clone()));
+        self.swells.truncate(KEPT_SWELLS);
+        swell
     }
 
     /// Fills `out` with a file clip's sound from `from` seconds on, through
@@ -1199,6 +1290,44 @@ pub(crate) mod tests {
             (out[2 * 30_000] - file[2 * 30_000]).abs() < 1e-5,
             "then on as it was"
         );
+    }
+
+    #[test]
+    fn a_swell_rises_before_its_clip_the_same_in_any_pieces() {
+        let dir = tempfile::tempdir().unwrap();
+        let fx = project::clip_fx::ClipFx {
+            swell: project::clip_fx::Swell::Short,
+            ..Default::default()
+        };
+        let (file, mut p) = with_fx(dir.path(), fx);
+        let seq = p.active_sequence;
+        let sequence = p.sequences.iter_mut().find(|s| s.id == seq).unwrap();
+        sequence.audio_tracks[0].clips[0].start = Time::seconds(2);
+        let small = mixed_in_pieces(&p, 3.0);
+        let mut whole = vec![0f32; small.len()];
+        Mixer::new(48_000).mix(&p, p.active().unwrap(), 0.0, &mut whole);
+        let near = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-6);
+        assert!(near(&small, &whole), "the same in one go");
+        // Silent until three quarters of a second before the clip.
+        let before = 2 * (2 * 48_000 - 36_000);
+        assert!(small[..before].iter().all(|s| *s == 0.0));
+        // Rising to it.
+        let early = loudness(&small[before..before + 2 * 12_000]);
+        let late = loudness(&small[2 * (2 * 48_000 - 12_000)..2 * 2 * 48_000]);
+        assert!(late > early * 4.0 && late > 0.01, "{early} then {late}");
+        assert!(late < 0.3, "never louder than the clip: {late}");
+        // The clip itself as it was.
+        assert!(near(&small[2 * 2 * 48_000..], &file[..2 * 48_000]));
+        // Off: nothing before the clip.
+        let seq_clip = p.active().unwrap().audio_tracks[0].clips[0].id;
+        let off = Command::SetClipFx {
+            sequence: seq,
+            clip: seq_clip,
+            fx: Box::default(),
+        }
+        .apply(&p)
+        .unwrap();
+        assert!(mixed_in_pieces(&off, 2.0).iter().all(|s| *s == 0.0));
     }
 
     #[test]

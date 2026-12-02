@@ -186,7 +186,7 @@ fn pitch_for(rate: u32, clip: &Clip) -> Option<Kept> {
 /// Whether the mixer runs `clip` through a chain: its own EQ or clean-up
 /// is on, or it keeps its pitch at another speed.
 pub(crate) fn runs(clip: &Clip) -> bool {
-    clip.fx.is_on() || ClipFx::keeps_pitch(clip)
+    clip.fx.changes_in_place() || ClipFx::keeps_pitch(clip)
 }
 
 fn noise_of(fx: &ClipFx) -> Option<NoiseProfile> {
