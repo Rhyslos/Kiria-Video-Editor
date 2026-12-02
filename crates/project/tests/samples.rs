@@ -486,6 +486,8 @@ fn rich_project() -> Project {
         second.fx.modulation = project::clip_fx::Modulation::Flanger;
         // And stops as a tape (format 58).
         second.fx.tape_stop = true;
+        // A reverse reverb swell before it (format 65).
+        second.fx.swell = project::clip_fx::Swell::Long;
     }
     short.audio_tracks.push_back(short_sound);
     let (nested_id, nested_clip, adjustment) = (short.id, p.allocate_id(), p.allocate_id());
@@ -1659,6 +1661,30 @@ fn the_current_sample_has_a_tape_stop() {
         .flat_map(|t| t.clips.iter())
         .any(|c| c.fx.tape_stop);
     assert!(any);
+}
+
+#[test]
+fn the_current_sample_has_a_swell() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    let any = project
+        .sequences
+        .iter()
+        .flat_map(|s| s.audio_tracks.iter())
+        .flat_map(|t| t.clips.iter())
+        .any(|c| c.fx.swell == project::clip_fx::Swell::Long);
+    assert!(any);
+}
+
+#[test]
+fn version_64_sample_has_no_swell() {
+    let project = file::load(&sample_path(64)).expect("the version 64 sample opens");
+    let any = project
+        .sequences
+        .iter()
+        .flat_map(|s| s.audio_tracks.iter())
+        .flat_map(|t| t.clips.iter())
+        .any(|c| c.fx.swell != project::clip_fx::Swell::Off);
+    assert!(!any);
 }
 
 #[test]

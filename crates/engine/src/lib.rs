@@ -48,6 +48,7 @@ pub mod scope;
 pub mod silence;
 pub mod source;
 pub mod steady;
+mod swell;
 pub mod sync;
 pub mod thumbnail;
 pub mod timeline;

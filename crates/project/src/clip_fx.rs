@@ -42,6 +42,44 @@ pub struct ClipFx {
     /// Its first eighth of a second played four times, then on (format 58).
     #[serde(skip_serializing_if = "crate::defaults::is_default")]
     pub stutter: bool,
+    /// A reverse reverb swell (format 65): the echo of its first moments
+    /// played backwards, rising out of silence before the clip starts and
+    /// ending on its first sound.
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub swell: Swell,
+}
+
+/// How long a reverse reverb swell rises before its clip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum Swell {
+    #[default]
+    Off,
+    /// Three quarters of a second.
+    Short,
+    /// Two seconds.
+    Long,
+}
+
+impl Swell {
+    pub const ALL: [Swell; 3] = [Swell::Off, Swell::Short, Swell::Long];
+
+    /// Its name in the interface.
+    pub fn name(self) -> &'static str {
+        match self {
+            Swell::Off => "Off",
+            Swell::Short => "Short",
+            Swell::Long => "Long",
+        }
+    }
+
+    /// How long it rises before the clip: none when off.
+    pub fn length(self) -> crate::time::Time {
+        match self {
+            Swell::Off => crate::time::Time::ZERO,
+            Swell::Short => crate::time::Time::from_ratio(3, 4).unwrap_or(crate::time::Time::ZERO),
+            Swell::Long => crate::time::Time::seconds(2),
+        }
+    }
 }
 
 /// A slow wave through a sound.
@@ -153,6 +191,12 @@ impl Crush {
 impl ClipFx {
     /// Whether any changes the sound.
     pub fn is_on(&self) -> bool {
+        self.changes_in_place() || self.swell != Swell::Off
+    }
+
+    /// Whether any changes the sound inside the clip (all but the swell,
+    /// which sounds before it).
+    pub fn changes_in_place(&self) -> bool {
         self.eq.on
             || self.cleanup.on
             || self.voice != VoiceStyle::Off
@@ -203,5 +247,17 @@ mod tests {
             ..ClipFx::default()
         };
         assert!(crushed.is_on());
+    }
+
+    #[test]
+    fn a_swell_is_on_but_changes_nothing_inside_the_clip() {
+        let swelling = ClipFx {
+            swell: Swell::Short,
+            ..ClipFx::default()
+        };
+        assert!(swelling.is_on());
+        assert!(!swelling.changes_in_place());
+        assert_eq!(Swell::Long.length(), crate::time::Time::seconds(2));
+        assert_eq!(Swell::Off.length(), crate::time::Time::ZERO);
     }
 }

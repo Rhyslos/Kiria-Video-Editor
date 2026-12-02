@@ -1,11 +1,12 @@
 //! The inspector's Sound effects section: a sound clip's voice (made to
 //! come through a telephone, a radio or a megaphone, heard from under
 //! water, or a robot's), its bitcrusher and a wave through it (chorus,
-//! flanger, phaser, tremolo), picked with a click each, one
+//! flanger, phaser, tremolo), its tape start, stop and stutter and a
+//! reverse reverb swell before it, picked with a click each, one
 //! `SetClipFx` undo step for the clip and every other sound clip it sets
 //! together (`sound::sound_targets`). Only clips of recordings have them.
 
-use project::clip_fx::{ClipFx, Crush, Modulation, VoiceStyle};
+use project::clip_fx::{ClipFx, Crush, Modulation, Swell, VoiceStyle};
 use project::{Clip, Command, SequenceId};
 use ui_kit::Theme;
 use ui_kit::inspector;
@@ -66,6 +67,9 @@ pub(super) fn section(
         if on {
             said.push(name.to_owned());
         }
+    }
+    if fx.swell != Swell::Off {
+        said.push("reverse swell".to_owned());
     }
     let summary = match said.is_empty() {
         true => "None".to_owned(),
@@ -155,6 +159,26 @@ pub(super) fn section(
                 }
             }
         });
+        ui.horizontal_wrapped(|ui| {
+            inspector::label_cell(ui, theme, "Swell", 86.0);
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for swell in Swell::ALL {
+                let tip = match swell {
+                    Swell::Off => "Nothing before the clip",
+                    _ => {
+                        "The echo of its first sound played backwards, rising into it before the clip starts"
+                    }
+                };
+                if ui
+                    .selectable_label(fx.swell == swell, swell.name())
+                    .on_hover_text(tip)
+                    .clicked()
+                    && fx.swell != swell
+                {
+                    picked = Some(ClipFx { swell, ..fx.clone() });
+                }
+            }
+        });
     });
     if clicks.reset {
         picked = Some(ClipFx {
@@ -164,6 +188,7 @@ pub(super) fn section(
             tape_start: false,
             tape_stop: false,
             stutter: false,
+            swell: Swell::Off,
             ..fx.clone()
         });
     }
@@ -180,6 +205,7 @@ pub(super) fn section(
                 tape_start: chosen.tape_start,
                 tape_stop: chosen.tape_stop,
                 stutter: chosen.stutter,
+                swell: chosen.swell,
                 ..c.fx.clone()
             }),
         })
