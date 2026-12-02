@@ -25,9 +25,10 @@ pub(super) fn layers(
     let from = from_look.and_then(|change| seen(project, across.from, (rate, frame), at, change, seed));
     let to = to_look.and_then(|change| seen(project, across.to, (rate, frame), at, change, seed));
     // The picture coming in goes over the one leaving, but for Zoom
-    // through, where the one leaving fades away over the next.
+    // through, where the one leaving fades away over the next, and Page
+    // turn, where it turns away off the next.
     let mut layers: Vec<Layer> = match across.kind {
-        TransitionKind::Zoom => [to, from],
+        TransitionKind::Zoom | TransitionKind::PageTurn => [to, from],
         _ => [from, to],
     }
     .into_iter()
@@ -64,6 +65,20 @@ struct Change {
     wash: f64,
     /// Blurred this many reference pixels.
     blur: f64,
+    /// Blurred towards the middle this much, 0-1.
+    radial: f64,
+    /// In blocks this many reference pixels across (none below two).
+    blocks: f64,
+    /// Burnt this much, 0-1: washed orange, then white.
+    burn: f64,
+    /// A warm light leaking over it this much, 0-1, and how far it has
+    /// drifted.
+    leak: (f64, f64),
+    /// Turned this many degrees round an upright line this far across
+    /// (0-1), darkened as it turns: `None` when flat.
+    flat_turn: Option<(f64, f64)>,
+    /// Stretched across and down: `None` when as it is.
+    squash: Option<(f64, f64)>,
 }
 
 impl Change {
@@ -79,6 +94,12 @@ impl Change {
         shape: None,
         wash: 0.0,
         blur: 0.0,
+        radial: 0.0,
+        blocks: 0.0,
+        burn: 0.0,
+        leak: (0.0, 0.0),
+        flat_turn: None,
+        squash: None,
     };
 
     fn applied(&self, mut look: Look) -> Look {
@@ -119,6 +140,48 @@ impl Change {
             passes.push(render::Effect::Blur {
                 radius: self.blur as f32,
                 spot: render::Spot::WHOLE,
+            });
+        }
+        if let Some((degrees, pivot)) = self.flat_turn.filter(|(d, _)| d.abs() > 0.01) {
+            passes.push(render::Effect::Turn {
+                angle: degrees.to_radians() as f32,
+                pivot: pivot as f32,
+                shade: 0.6,
+            });
+        }
+        if let Some((x, y)) = self
+            .squash
+            .filter(|(x, y)| (x - 1.0).abs() > 1e-4 || (y - 1.0).abs() > 1e-4)
+        {
+            passes.push(render::Effect::Squash {
+                x: x as f32,
+                y: y as f32,
+            });
+        }
+        if self.radial > 0.0 {
+            passes.push(render::Effect::Radial {
+                amount: self.radial as f32,
+                centre: (0.5, 0.5),
+            });
+        }
+        if self.blocks >= 2.0 {
+            passes.push(render::Effect::Pixelate {
+                size: self.blocks as f32,
+                spot: render::Spot::WHOLE,
+            });
+        }
+        if self.burn > 0.0 {
+            let b = self.burn as f32;
+            passes.push(render::Effect::Wash {
+                amount: b,
+                colour: [1.0, 0.45 + 0.55 * b, 0.12 + 0.88 * b],
+            });
+        }
+        if self.leak.0 > 0.0 {
+            passes.push(render::Effect::Leak {
+                amount: self.leak.0 as f32,
+                colour: [1.0, 0.45, 0.12],
+                phase: self.leak.1 as f32,
             });
         }
         if self.wash > 0.0 {
@@ -300,7 +363,8 @@ fn looks(kind: TransitionKind, done: f64) -> (Option<Change>, Option<Change>) {
         | TransitionKind::BarnDoors
         | TransitionKind::Star
         | TransitionKind::Heart
-        | TransitionKind::Diamond => {
+        | TransitionKind::Diamond
+        | TransitionKind::Ink => {
             let shape = match kind {
                 TransitionKind::Iris => 0,
                 TransitionKind::ClockWipe => 1,
@@ -308,6 +372,7 @@ fn looks(kind: TransitionKind, done: f64) -> (Option<Change>, Option<Change>) {
                 TransitionKind::BarnDoors => 3,
                 TransitionKind::Star => 4,
                 TransitionKind::Heart => 5,
+                TransitionKind::Ink => 7,
                 _ => 6,
             };
             let grown = match kind {
@@ -317,6 +382,8 @@ fn looks(kind: TransitionKind, done: f64) -> (Option<Change>, Option<Change>) {
             };
             if grown <= 0.0 {
                 (some(Change::NONE), None)
+            } else if grown >= 1.0 {
+                (some(Change::NONE), some(Change::NONE))
             } else {
                 (
                     some(Change::NONE),
@@ -326,6 +393,150 @@ fn looks(kind: TransitionKind, done: f64) -> (Option<Change>, Option<Change>) {
                     }),
                 )
             }
+        }
+        // Rushing in and blurred to the cut, then out of the rush.
+        TransitionKind::ZoomBlur if done < 0.5 => {
+            let e = ease(2.0 * done);
+            (
+                some(Change {
+                    scale: 1.0 + e,
+                    radial: 0.6 * e,
+                    ..Change::NONE
+                }),
+                None,
+            )
+        }
+        TransitionKind::ZoomBlur => {
+            let e = 1.0 - ease(2.0 * done - 1.0);
+            (
+                None,
+                some(Change {
+                    scale: 1.0 + e,
+                    radial: 0.6 * e,
+                    ..Change::NONE
+                }),
+            )
+        }
+        TransitionKind::PixelateThrough if done < 0.5 => (
+            some(Change {
+                blocks: 120.0 * ease(2.0 * done),
+                ..Change::NONE
+            }),
+            None,
+        ),
+        TransitionKind::PixelateThrough => (
+            None,
+            some(Change {
+                blocks: 120.0 * (1.0 - ease(2.0 * done - 1.0)),
+                ..Change::NONE
+            }),
+        ),
+        TransitionKind::FilmBurn if done < 0.5 => (
+            some(Change {
+                burn: ease(2.0 * done),
+                ..Change::NONE
+            }),
+            None,
+        ),
+        TransitionKind::FilmBurn => (
+            None,
+            some(Change {
+                burn: 1.0 - ease(2.0 * done - 1.0),
+                ..Change::NONE
+            }),
+        ),
+        // A dissolve under warm light that is brightest at the cut.
+        TransitionKind::LightLeak => {
+            let leak = (1.0 - (2.0 * done - 1.0).abs(), done);
+            (
+                some(Change { leak, ..Change::NONE }),
+                some(Change {
+                    opacity: ease(done),
+                    leak,
+                    ..Change::NONE
+                }),
+            )
+        }
+        // Faces of a cube turning to the left: their shared edge moves
+        // from the right of the frame to the left.
+        TransitionKind::CubeSpin => {
+            let e = ease(done);
+            (
+                some(Change {
+                    shift: -e,
+                    flat_turn: Some((-90.0 * e, 1.0)),
+                    ..Change::NONE
+                }),
+                some(Change {
+                    shift: 1.0 - e,
+                    flat_turn: Some((90.0 * (1.0 - e), 0.0)),
+                    ..Change::NONE
+                }),
+            )
+        }
+        // Over like a card: edge on at the cut.
+        TransitionKind::Flip if done < 0.5 => (
+            some(Change {
+                flat_turn: Some((90.0 * ease(2.0 * done), 0.5)),
+                ..Change::NONE
+            }),
+            None,
+        ),
+        TransitionKind::Flip => (
+            None,
+            some(Change {
+                flat_turn: Some((-90.0 * (1.0 - ease(2.0 * done - 1.0)), 0.5)),
+                ..Change::NONE
+            }),
+        ),
+        // The last turns away round its left edge off the next, still under it.
+        TransitionKind::PageTurn => (
+            (done < 1.0).then_some(Change {
+                flat_turn: Some((89.0 * ease(done), 0.0)),
+                ..Change::NONE
+            }),
+            some(Change::NONE),
+        ),
+        TransitionKind::Stretch => {
+            let e = ease(done);
+            (
+                some(Change {
+                    opacity: 1.0 - e,
+                    squash: Some((1.0 + 3.0 * e, 1.0 - 0.3 * e)),
+                    ..Change::NONE
+                }),
+                some(Change {
+                    opacity: e,
+                    squash: Some((1.0 + 3.0 * (1.0 - e), 1.0 - 0.3 * (1.0 - e))),
+                    ..Change::NONE
+                }),
+            )
+        }
+        // Spinning a whole turn and zooming away, blurred by the speed,
+        // then in the same way the other way round.
+        TransitionKind::SpinZoom if done < 0.5 => {
+            let e = ease(2.0 * done);
+            (
+                some(Change {
+                    turn: 360.0 * e,
+                    scale: 1.0 + 2.0 * e,
+                    radial: 0.5 * e,
+                    ..Change::NONE
+                }),
+                None,
+            )
+        }
+        TransitionKind::SpinZoom => {
+            let e = 1.0 - ease(2.0 * done - 1.0);
+            (
+                None,
+                some(Change {
+                    turn: -360.0 * e,
+                    scale: 1.0 / (1.0 + 2.0 * e),
+                    radial: 0.5 * e,
+                    ..Change::NONE
+                }),
+            )
         }
         // Glitching up to the cut in the middle, and down from it.
         TransitionKind::Glitch => {
@@ -528,6 +739,40 @@ mod tests {
         assert!(from.blur > 20.0 && to.blur > 20.0 && (to.opacity - 0.5).abs() < 1e-9);
         let (_, to) = looks(TransitionKind::BlurDissolve, 1.0);
         assert!(to.expect("seen").passes(0).is_empty(), "sharp by the end");
+    }
+
+    #[test]
+    fn every_new_transition_changes_the_pictures_and_leaves_the_next_as_it_is_by_the_end() {
+        for kind in [
+            TransitionKind::ZoomBlur,
+            TransitionKind::PixelateThrough,
+            TransitionKind::FilmBurn,
+            TransitionKind::LightLeak,
+            TransitionKind::Ink,
+            TransitionKind::CubeSpin,
+            TransitionKind::Flip,
+            TransitionKind::PageTurn,
+            TransitionKind::Stretch,
+            TransitionKind::SpinZoom,
+        ] {
+            let (from, to) = looks(kind, 0.3);
+            let moved = |c: Option<Change>| c.is_some_and(|c| c != Change::NONE);
+            assert!(moved(from) || moved(to), "{kind:?} changes something at 0.3");
+            let (_, end) = looks(kind, 1.0);
+            let end = end.expect("the next is seen by the end");
+            assert!(end.passes(0).is_empty(), "{kind:?}: {:?}", end.passes(0));
+            assert_eq!(end.applied(Look::PLAIN), Look::PLAIN, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_cube_keeps_its_two_faces_together_at_their_edge() {
+        let (from, to) = looks(TransitionKind::CubeSpin, 0.5);
+        let (from, to) = (from.expect("seen"), to.expect("seen"));
+        // The last's right edge and the next's left edge both half way across.
+        assert!((from.shift + 1.0 - (to.shift + 0.0)).abs() < 1e-9);
+        assert_eq!(from.flat_turn.map(|t| t.1), Some(1.0));
+        assert_eq!(to.flat_turn.map(|t| t.1), Some(0.0));
     }
 
     #[test]

@@ -429,6 +429,19 @@ fn rich_project() -> Project {
         }),
         ..clip(fourth_shot, 0)
     });
+    // A fifth turned in on a cube (format 59).
+    let fifth_shot = p.allocate_id();
+    short.video_tracks[0].clips.push_back(Clip {
+        start: Time::seconds(10),
+        source_in: Time::seconds(90),
+        duration: Time::seconds(1),
+        link: None,
+        transition: Some(project::Transition {
+            kind: project::TransitionKind::CubeSpin,
+            length: Time::from_ratio(1, 2).expect("half a second"),
+        }),
+        ..clip(fifth_shot, 0)
+    });
     // Its sound: two parts of the game sound, crossfaded on a smooth
     // curve across their cut (format 46).
     let (sound_one, sound_two) = (p.allocate_id(), p.allocate_id());
@@ -1265,6 +1278,34 @@ fn the_current_sample_has_a_star_wipe() {
     let star =
         project::transitions::across(&short.video_tracks[0], Time::seconds(9)).expect("a star at the cut");
     assert_eq!(star.kind, project::TransitionKind::Star);
+}
+
+#[test]
+fn version_58_sample_has_no_cube() {
+    let project = file::load(&sample_path(58)).expect("the version 58 sample opens");
+    let any = project
+        .sequences
+        .iter()
+        .flat_map(|s| s.video_tracks.iter())
+        .flat_map(|t| t.clips.iter())
+        .any(|c| {
+            c.transition
+                .is_some_and(|t| t.kind == project::TransitionKind::CubeSpin)
+        });
+    assert!(!any);
+}
+
+#[test]
+fn the_current_sample_has_a_cube() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    let short = project
+        .sequences
+        .iter()
+        .find(|s| s.name == "Short cut")
+        .expect("the second timeline");
+    let cube =
+        project::transitions::across(&short.video_tracks[0], Time::seconds(10)).expect("a cube at the cut");
+    assert_eq!(cube.kind, project::TransitionKind::CubeSpin);
 }
 
 #[test]

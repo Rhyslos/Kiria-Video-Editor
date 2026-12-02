@@ -69,6 +69,30 @@ pub enum TransitionKind {
     /// The next picture is uncovered by a diamond growing from the middle
     /// (format 53).
     Diamond,
+    /// The last rushes towards the eye, blurring, and the next comes out
+    /// of the rush (format 59).
+    ZoomBlur,
+    /// The last breaks into ever bigger blocks, the next comes out of them
+    /// (format 59).
+    PixelateThrough,
+    /// The last burns away in orange and white light, the next comes out
+    /// of it (format 59).
+    FilmBurn,
+    /// A warm light leaks over the cut as the next dissolves in (format 59).
+    LightLeak,
+    /// The next picture is uncovered by a spreading ink blot (format 59).
+    Ink,
+    /// The two pictures are faces of a cube turning to the left (format 59).
+    CubeSpin,
+    /// The last flips over like a card, the next on its back (format 59).
+    Flip,
+    /// The last turns away like a page, the next under it (format 59).
+    PageTurn,
+    /// The last stretches out sideways as the next squeezes in (format 59).
+    Stretch,
+    /// The last spins and zooms away, the next spins and zooms in, blurred
+    /// by the speed (format 59).
+    SpinZoom,
     /// Sound (format 46): out and in on quarter sines, so the loudness
     /// holds through the cut between two different sounds.
     Crossfade,
@@ -88,7 +112,7 @@ pub enum TransitionKind {
 }
 
 impl TransitionKind {
-    pub const ALL: [TransitionKind; 19] = [
+    pub const ALL: [TransitionKind; 29] = [
         TransitionKind::Dissolve,
         TransitionKind::DipToBlack,
         TransitionKind::Wipe,
@@ -108,6 +132,16 @@ impl TransitionKind {
         TransitionKind::Star,
         TransitionKind::Heart,
         TransitionKind::Diamond,
+        TransitionKind::ZoomBlur,
+        TransitionKind::PixelateThrough,
+        TransitionKind::FilmBurn,
+        TransitionKind::LightLeak,
+        TransitionKind::Ink,
+        TransitionKind::CubeSpin,
+        TransitionKind::Flip,
+        TransitionKind::PageTurn,
+        TransitionKind::Stretch,
+        TransitionKind::SpinZoom,
     ];
 
     /// The sound crossfades, in the order offered.
@@ -176,6 +210,16 @@ impl TransitionKind {
             TransitionKind::Star => "Star",
             TransitionKind::Heart => "Heart",
             TransitionKind::Diamond => "Diamond",
+            TransitionKind::ZoomBlur => "Zoom blur",
+            TransitionKind::PixelateThrough => "Pixelate",
+            TransitionKind::FilmBurn => "Film burn",
+            TransitionKind::LightLeak => "Light leak",
+            TransitionKind::Ink => "Ink",
+            TransitionKind::CubeSpin => "Cube",
+            TransitionKind::Flip => "Flip",
+            TransitionKind::PageTurn => "Page turn",
+            TransitionKind::Stretch => "Stretch",
+            TransitionKind::SpinZoom => "Spin zoom",
             TransitionKind::Crossfade => "Crossfade",
             TransitionKind::CrossfadeStraight => "Straight crossfade",
             TransitionKind::CrossfadeSmooth => "Smooth crossfade",

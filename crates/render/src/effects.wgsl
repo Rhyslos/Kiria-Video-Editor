@@ -843,6 +843,41 @@ fn popped(p: vec4<f32>) -> vec3<f32> {
     return mix(p.rgb, mix(grey, p.rgb, kept), clamp(it.kind_numbers.y, 0.0, 1.0));
 }
 
+// 51: turned `angle` (y, radians) round the upright line `pivot` (z, 0-1
+// across), seen in perspective by an eye two picture heights in front of
+// its middle, darker by `shade` (w) as it faces away. Measured in picture
+// heights; what it doesn't cover is see-through.
+fn turned(at: vec2<f32>) -> vec4<f32> {
+    let size = it.linear_size_seed.yz;
+    let wide = size.x / size.y;
+    let angle = it.kind_numbers.y;
+    let pivot = it.kind_numbers.z;
+    let eye = vec3<f32>(0.5 * wide, 0.0, -2.0);
+    let screen = vec3<f32>(at.x * wide, at.y - 0.5, 0.0);
+    let axis = vec3<f32>(pivot * wide, 0.0, 0.0);
+    let along = vec3<f32>(cos(angle), 0.0, sin(angle));
+    let normal = vec3<f32>(-sin(angle), 0.0, cos(angle));
+    let ray = screen - eye;
+    let facing = dot(normal, ray);
+    if abs(facing) < 0.00001 {
+        return vec4<f32>(0.0);
+    }
+    let far = dot(normal, axis - eye) / facing;
+    if far <= 0.0 {
+        return vec4<f32>(0.0);
+    }
+    let hit = eye + ray * far;
+    let s = dot(hit - axis, along);
+    let taken = vec2<f32>(pivot + s / wide, hit.y + 0.5);
+    let inside = all(taken >= vec2<f32>(0.0)) && all(taken <= vec2<f32>(1.0));
+    if !inside {
+        return vec4<f32>(0.0);
+    }
+    let c = light_of(textureSampleLevel(source, smooth_sampler, taken, 0.0));
+    let darker = 1.0 - clamp(it.kind_numbers.w, 0.0, 1.0) * abs(sin(angle));
+    return stored(c.rgb * darker, c.a);
+}
+
 // A five-pointed star `r` from its middle to its points, its inner corners
 // `inner` of the way: the distance to its edge, below none inside.
 fn star(p_in: vec2<f32>, r: f32, inner: f32) -> f32 {
@@ -911,6 +946,13 @@ fn shaped(at: vec2<f32>) -> f32 {
         case 5: {
             let grow = done * corner * 2.2;
             inside = -heart(p / grow + vec2<f32>(0.0, 0.55)) * grow;
+        }
+        case 7: {
+            // An ink blot: a circle with a ragged edge that spreads.
+            let a = atan2(p.y, p.x);
+            let ragged = 0.18 * sin(a * 5.0 + 1.3) + 0.12 * sin(a * 9.0 + 0.4) + 0.07 * sin(a * 17.0 + 2.1);
+            let speck = hash(u32(floor(at.x * size.x / 3.0)) * 73856093u ^ u32(floor(at.y * size.y / 3.0)) * 19349663u);
+            inside = done * corner * 1.4 * (1.0 + ragged) - length(p) + (speck - 0.5) * 0.04;
         }
         default: {
             inside = done * (size.x / size.y + 1.0) - abs(p.x) - abs(p.y);
@@ -1118,6 +1160,15 @@ fn effect(in: Corner) -> @location(0) vec4<f32> {
     }
     if kind == 46 {
         return cartoon(in.at);
+    }
+    if kind == 51 {
+        return turned(in.at);
+    }
+    if kind == 52 {
+        let scale = max(it.kind_numbers.yz, vec2<f32>(0.001));
+        let taken = vec2<f32>(0.5) + (in.at - vec2<f32>(0.5)) / scale;
+        let inside = all(taken >= vec2<f32>(0.0)) && all(taken <= vec2<f32>(1.0));
+        return select(vec4<f32>(0.0), textureSampleLevel(source, smooth_sampler, taken, 0.0), inside);
     }
     if kind == 47 {
         return neon(in.at);

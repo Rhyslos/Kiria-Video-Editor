@@ -145,7 +145,8 @@ pub enum Effect {
     /// the whole picture shows, see-through elsewhere: a transition's
     /// reveal. Shapes: 0 a circle from the middle, 1 a clock hand sweeping
     /// round from the top, 2 ten blinds opening, 3 two doors opening from
-    /// the middle, 4 a five-pointed star, 5 a heart, 6 a diamond.
+    /// the middle, 4 a five-pointed star, 5 a heart, 6 a diamond, 7 an ink
+    /// blot with a ragged edge.
     Shape { shape: u32, done: f32 },
     /// As an old film, `amount` 0-1: faded warm, flickering by `flicker`
     /// (0-1), its frame weaving a little, with scratches and dust as many
@@ -186,6 +187,14 @@ pub enum Effect {
     /// Grey but where its colour's hue is within `width` (0-1 of the way
     /// round) of `hue` (0-1 round from red), mixed in by `amount` 0-1.
     Pop { amount: f32, hue: f32, width: f32 },
+    /// Turned `angle` radians round an upright line `pivot` (0-1) across
+    /// it, seen in perspective from in front, and darkened by `shade`
+    /// (0-1) as it turns away: a card flipped or a cube's face. What it
+    /// leaves is see-through.
+    Turn { angle: f32, pivot: f32, shade: f32 },
+    /// Stretched `x` times across and `y` times down about its middle;
+    /// what it leaves is see-through.
+    Squash { x: f32, y: f32 },
     /// Washed with `colour` (light) by `amount` 0-1: a flash.
     Wash { amount: f32, colour: [f32; 3] },
     /// As a tape being rewound, `amount` 0-1: lines jittering sideways, a
@@ -217,9 +226,12 @@ impl Effect {
     /// is below it shows.
     pub fn leaves_holes(&self) -> bool {
         match *self {
-            Effect::Corners { .. } | Effect::Key { .. } | Effect::Reveal { .. } | Effect::Shape { .. } => {
-                true
-            }
+            Effect::Corners { .. }
+            | Effect::Key { .. }
+            | Effect::Reveal { .. }
+            | Effect::Shape { .. }
+            | Effect::Turn { .. }
+            | Effect::Squash { .. } => true,
             // Its edges smear into what is outside it.
             Effect::Motion { back } => back != Effect::STILL,
             Effect::Lens { bend } => bend < 0.0,
@@ -535,6 +547,15 @@ enum Pass {
         curve: f32,
         roll: f32,
     },
+    Turn {
+        angle: f32,
+        pivot: f32,
+        shade: f32,
+    },
+    Squash {
+        x: f32,
+        y: f32,
+    },
     Cartoon {
         amount: f32,
         ink: f32,
@@ -627,6 +648,8 @@ impl Pass {
             Pass::Tape { amount, bleed } => [44.0, amount, bleed, 0.0],
             Pass::Crt { amount, curve, roll } => [45.0, amount, curve, roll],
             Pass::Cartoon { amount, ink } => [46.0, amount, ink, 0.0],
+            Pass::Turn { angle, pivot, shade } => [51.0, angle, pivot, shade],
+            Pass::Squash { x, y } => [52.0, x, y, 0.0],
             Pass::Neon { amount, width } => [47.0, amount, width, 0.0],
             Pass::Heat { amount, night } => [48.0, amount, if night { 1.0 } else { 0.0 }, 0.0],
             Pass::Gradient { amount, .. } => [49.0, amount, 0.0, 0.0],
@@ -1077,6 +1100,10 @@ impl Effects {
                 Effect::Crt { amount, curve, roll } => {
                     pass(encoder, (&now, None), size, Pass::Crt { amount, curve, roll }, 0)
                 }
+                Effect::Turn { angle, pivot, shade } => {
+                    pass(encoder, (&now, None), size, Pass::Turn { angle, pivot, shade }, 0)
+                }
+                Effect::Squash { x, y } => pass(encoder, (&now, None), size, Pass::Squash { x, y }, 0),
                 Effect::Cartoon { amount, ink } => {
                     pass(encoder, (&now, None), size, Pass::Cartoon { amount, ink }, 0)
                 }
