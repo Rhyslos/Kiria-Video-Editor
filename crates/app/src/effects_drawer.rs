@@ -16,6 +16,7 @@ use frames::Frame;
 
 use std::collections::HashSet;
 
+use project::recipes::{Recipe, Recipes};
 use project::{EffectKind, TitleStyle, TransitionKind};
 use ui_kit::{DraggedEffect, DraggedTitle, DraggedTransition, Theme};
 
@@ -80,6 +81,9 @@ enum Item {
     Transition(TransitionKind),
     Title(TitleStyle),
     Frame(Frame),
+    /// A recipe, by its place among the app's and the person's
+    /// ([`EffectsDrawer::recipes_offered`]).
+    Recipe(u32),
 }
 
 impl Item {
@@ -89,6 +93,7 @@ impl Item {
             Item::Transition(kind) => kind.name(),
             Item::Title(style) => style.name(),
             Item::Frame(frame) => frame.name(),
+            Item::Recipe(_) => "Recipe",
         }
     }
 
@@ -98,6 +103,7 @@ impl Item {
             Item::Transition(kind) => transition_line(kind),
             Item::Title(style) => title_line(style),
             Item::Frame(frame) => frame.line(),
+            Item::Recipe(_) => "Effects that go together",
         }
     }
 }
@@ -239,6 +245,8 @@ pub enum Asked {
     AddTitle(TitleStyle),
     /// Put this webcam frame's effects on the selected picture.
     AddFrame(Frame),
+    /// Put the recipe offered at this place on the selected picture.
+    AddRecipe(u32),
     /// Show them as tiles (true) or rows: a setting.
     Tiles(bool),
 }
@@ -252,6 +260,18 @@ pub struct EffectsDrawer {
     pub previewing: Option<EffectKind>,
     /// The webcam frame the pointer rests on, previewed the same way.
     pub previewing_frame: Option<Frame>,
+    /// The recipe the pointer rests on, by its place, previewed the same
+    /// way.
+    pub previewing_recipe: Option<u32>,
+    /// The person's own recipes (`project::recipes`), read at start.
+    pub recipes: Recipes,
+    /// Whether they changed since they were last handed out to be saved.
+    recipes_changed: bool,
+    /// Their file could not be read: it is left as it is, never written.
+    recipes_kept_as_they_are: bool,
+    /// A recipe being named: the dialog, and the effects it keeps with the
+    /// moment of the clip's file their settings are read at.
+    naming: Option<(ui_kit::dialog::NameAsk, project::Effects, project::Time)>,
     /// Shown as a grid of tiles rather than rows (a setting, set by the page).
     pub tiles: bool,
     /// The groups folded away, by title, for the session.
@@ -262,18 +282,117 @@ pub struct EffectsDrawer {
 /// a frame is dragged as `DraggedEffect(FRAMES_FROM + its place)`.
 pub const FRAMES_FROM: u32 = 10_000;
 
+/// Where recipes start among the numbers an effect's drag carries.
+pub const RECIPES_FROM: u32 = 20_000;
+
 /// What a dragged effect's number stands for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Dropped {
     Effect(EffectKind),
     Frame(Frame),
+    Recipe(Recipe),
 }
 
-/// An effect or a webcam frame by the number its drag carries.
-pub fn dropped(index: u32) -> Option<Dropped> {
+/// An effect, a webcam frame or one of `recipes` (those offered) by the
+/// number its drag carries.
+pub fn dropped(index: u32, recipes: &[Recipe]) -> Option<Dropped> {
+    if let Some(recipe) = index.checked_sub(RECIPES_FROM) {
+        return recipes.get(recipe as usize).cloned().map(Dropped::Recipe);
+    }
     match index.checked_sub(FRAMES_FROM) {
         Some(frame) => frames::by_index(frame).map(Dropped::Frame),
         None => by_index(index).map(Dropped::Effect),
+    }
+}
+
+/// What a recipe puts on, in a line.
+fn recipe_line(recipe: &Recipe) -> String {
+    let names: Vec<&str> = recipe.effects.iter().map(EffectKind::name).collect();
+    names.join(", ")
+}
+
+/// Whether a recipe matches the words of `find`.
+fn recipe_matches(recipe: &Recipe, find: &str) -> bool {
+    let text = format!("{} recipes {}", recipe.name, recipe_line(recipe)).to_lowercase();
+    find.split_whitespace()
+        .all(|word| text.contains(&word.to_lowercase()))
+}
+
+/// The command that puts `recipe`'s effects on `clip` after its own, one
+/// undo step.
+pub fn recipe_command(
+    sequence: project::SequenceId,
+    clip: project::ClipId,
+    recipe: &Recipe,
+) -> project::Command {
+    project::Command::Steps(
+        recipe
+            .effects
+            .iter()
+            .map(|kind| project::Command::AddEffect {
+                sequence,
+                clip,
+                kind: *kind,
+            })
+            .collect(),
+    )
+}
+
+impl EffectsDrawer {
+    /// The recipes offered: the app's, then the person's.
+    pub fn recipes_offered(&self) -> Vec<Recipe> {
+        let mut all = project::recipes::built_in();
+        all.extend(self.recipes.recipes.iter().cloned());
+        all
+    }
+
+    /// Reads the person's recipes from the app's data folder; a file that
+    /// can't be read is told and left alone.
+    pub fn load_recipes(&mut self, data_dir: &std::path::Path) -> Option<diag::AppError> {
+        match Recipes::load(data_dir) {
+            Ok(recipes) => {
+                self.recipes = recipes;
+                None
+            }
+            Err(err) => {
+                self.recipes_kept_as_they_are = true;
+                Some(err)
+            }
+        }
+    }
+
+    /// The person's recipes, when they changed since this was last asked:
+    /// to be written to the app's data folder on a worker.
+    pub fn recipes_to_save(&mut self) -> Option<Recipes> {
+        let changed = std::mem::take(&mut self.recipes_changed);
+        (changed && !self.recipes_kept_as_they_are).then(|| self.recipes.clone())
+    }
+
+    /// Asks for a name to keep `effects` (their settings at `at`, a moment
+    /// of the clip's file) as a recipe under.
+    pub fn ask_recipe_name(&mut self, effects: project::Effects, at: project::Time) {
+        let ask = ui_kit::dialog::NameAsk::new("Keep as a recipe", String::new())
+            .note("Offered in every project, in the media drawer's Recipes")
+            .button("Keep");
+        self.naming = Some((ask, effects, at));
+    }
+
+    /// The naming dialog, while one is open; a name given keeps the
+    /// recipe. Says why not when it can't be kept.
+    pub fn recipe_dialog(&mut self, ctx: &egui::Context, theme: &Theme) -> Option<diag::AppError> {
+        let (ask, _, _) = self.naming.as_mut()?;
+        let answer = ui_kit::dialog::name_dialog(ctx, theme, "recipe-name", ask)?;
+        let (_, effects, at) = self.naming.take()?;
+        let ui_kit::dialog::NameAnswer::Given(name) = answer else {
+            return None;
+        };
+        match self.recipes.add(&name, &effects, at) {
+            Ok(()) => {
+                self.recipes_changed = true;
+                None
+            }
+            Err(err) => Some(err),
+        }
     }
 }
 
@@ -355,6 +474,7 @@ impl EffectsDrawer {
     ) -> Option<Asked> {
         self.previewing = None;
         self.previewing_frame = None;
+        self.previewing_recipe = None;
         let mut asked = None;
         ui.horizontal(|ui| {
             for (tiles, label, tip) in [
@@ -432,6 +552,17 @@ impl EffectsDrawer {
                 if !frames.is_empty() {
                     any = true;
                     self.group(ui, theme, "Webcam frames", &frames, selected, &mut asked);
+                }
+                let recipes: Vec<Item> = self
+                    .recipes_offered()
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| recipe_matches(r, &self.find))
+                    .map(|(i, _)| Item::Recipe(i as u32))
+                    .collect();
+                if !recipes.is_empty() {
+                    any = true;
+                    self.group(ui, theme, "Recipes", &recipes, selected, &mut asked);
                 }
                 for group in GROUPS {
                     let kinds: Vec<Item> = EffectKind::ALL
@@ -540,6 +671,7 @@ impl EffectsDrawer {
                 let index = Frame::ALL.iter().position(|f| *f == frame).unwrap_or(0) as u32;
                 response.dnd_set_drag_payload(DraggedEffect(FRAMES_FROM + index));
             }
+            Item::Recipe(index) => response.dnd_set_drag_payload(DraggedEffect(RECIPES_FROM + index)),
         }
         let lit = response.hovered() || response.dragged();
         if lit {
@@ -559,6 +691,28 @@ impl EffectsDrawer {
         {
             self.previewing_frame = Some(frame);
         }
+        if let Item::Recipe(index) = item
+            && response.hovered()
+            && selected
+            && !response.dragged()
+        {
+            self.previewing_recipe = Some(index);
+        }
+        // A recipe's name and line are its own; its picture its first
+        // effect's.
+        let recipe = match item {
+            Item::Recipe(index) => self.recipes_offered().get(index as usize).cloned(),
+            _ => None,
+        };
+        let (name, line) = match &recipe {
+            Some(r) => (r.name.clone(), recipe_line(r)),
+            None => (item.name().to_owned(), item.line().to_owned()),
+        };
+        let pictured = recipe
+            .as_ref()
+            .and_then(|r| r.effects.first().copied())
+            .map_or(item, Item::Effect);
+        let own = matches!(item, Item::Recipe(index) if index as usize >= project::recipes::built_in().len());
         let painter = ui.painter_at(rect);
         let tile = size.y >= TILE_HEIGHT;
         if tile {
@@ -566,11 +720,11 @@ impl EffectsDrawer {
                 rect.min + egui::vec2(4.0, 4.0),
                 egui::vec2(rect.width() - 8.0, TILE_HEIGHT - 26.0),
             );
-            thumbs::draw(&painter, picture, item);
+            thumbs::draw(&painter, picture, pictured);
             painter.text(
                 egui::pos2(rect.left() + 6.0, rect.bottom() - 6.0),
                 egui::Align2::LEFT_BOTTOM,
-                item.name(),
+                &name,
                 egui::FontId::proportional(12.5),
                 theme.text,
             );
@@ -579,25 +733,34 @@ impl EffectsDrawer {
                 egui::pos2(rect.left() + 6.0, rect.center().y - THUMB.y / 2.0),
                 THUMB,
             );
-            thumbs::draw(&painter, picture, item);
+            thumbs::draw(&painter, picture, pictured);
             let text = rect.shrink2(egui::vec2(10.0, 6.0));
             let left = picture.right() + 10.0;
             painter.text(
                 egui::pos2(left, text.top()),
                 egui::Align2::LEFT_TOP,
-                item.name(),
+                &name,
                 egui::FontId::proportional(14.0),
                 theme.text,
             );
             painter.text(
                 egui::pos2(left, text.bottom()),
                 egui::Align2::LEFT_BOTTOM,
-                item.line(),
+                &line,
                 egui::FontId::proportional(11.5),
                 theme.muted,
             );
         }
-        let response = response.on_hover_text(item.line());
+        let response = response.on_hover_text(&line);
+        if own {
+            response.context_menu(|ui| {
+                if ui.button("Remove this recipe").clicked() {
+                    self.recipes.remove(&name);
+                    self.recipes_changed = true;
+                    ui.close();
+                }
+            });
+        }
         let mut asked = None;
         if selected {
             let plus = match tile {
@@ -611,7 +774,7 @@ impl EffectsDrawer {
                 ),
             };
             let tip = match item {
-                Item::Effect(_) | Item::Frame(_) => "Add to the selected clip",
+                Item::Effect(_) | Item::Frame(_) | Item::Recipe(_) => "Add to the selected clip",
                 Item::Transition(_) => "Put it into the selected clip, from the clip before it",
                 Item::Title(_) => "Add it at the playhead",
             };
@@ -634,6 +797,7 @@ impl EffectsDrawer {
                     Item::Transition(kind) => Asked::AddTransition(kind),
                     Item::Title(style) => Asked::AddTitle(style),
                     Item::Frame(frame) => Asked::AddFrame(frame),
+                    Item::Recipe(index) => Asked::AddRecipe(index),
                 });
             }
         }
@@ -717,13 +881,60 @@ mod tests {
     }
 
     #[test]
+    fn a_recipe_goes_on_after_the_pictures_own_in_one_step() {
+        let p = crate::inspector::tests::project_with_a_clip();
+        let clip = p.active().unwrap().video_tracks[0].clips[0].id;
+        let sequence = p.active_sequence;
+        let p = project::Command::AddEffect {
+            sequence,
+            clip,
+            kind: EffectKind::ALL[0],
+        }
+        .apply(&p)
+        .unwrap();
+        let recipe = project::recipes::built_in().remove(0);
+        let done = recipe_command(sequence, clip, &recipe).apply(&p).unwrap();
+        let kinds: Vec<EffectKind> = done.active().unwrap().video_tracks[0].clips[0]
+            .effects
+            .iter()
+            .map(|e| e.kind)
+            .collect();
+        assert_eq!(kinds[0], EffectKind::ALL[0]);
+        assert_eq!(kinds[1..], recipe.effects[..]);
+    }
+
+    #[test]
+    fn a_kept_recipe_is_offered_after_the_apps_and_saved_once() {
+        let mut drawer = EffectsDrawer::default();
+        let built_in = project::recipes::built_in().len();
+        assert_eq!(drawer.recipes_offered().len(), built_in);
+        assert!(drawer.recipes_to_save().is_none());
+        let (effects, _) = project::Effects::default().with_added(EffectKind::ALL[0]);
+        drawer.recipes.add("Mine", &effects, project::Time::ZERO).unwrap();
+        drawer.recipes_changed = true;
+        assert_eq!(drawer.recipes_offered()[built_in].name, "Mine");
+        assert!(drawer.recipes_to_save().is_some());
+        assert!(drawer.recipes_to_save().is_none(), "once");
+    }
+
+    #[test]
     fn frames_travel_past_the_effects() {
         assert!(EffectKind::ALL.len() < FRAMES_FROM as usize);
-        assert_eq!(dropped(0), Some(Dropped::Effect(EffectKind::ALL[0])));
+        let recipes = project::recipes::built_in();
+        assert_eq!(dropped(0, &recipes), Some(Dropped::Effect(EffectKind::ALL[0])));
         for (i, frame) in Frame::ALL.iter().enumerate() {
-            assert_eq!(dropped(FRAMES_FROM + i as u32), Some(Dropped::Frame(*frame)));
+            assert_eq!(
+                dropped(FRAMES_FROM + i as u32, &recipes),
+                Some(Dropped::Frame(*frame))
+            );
         }
-        assert_eq!(dropped(FRAMES_FROM + 99), None);
+        assert_eq!(dropped(FRAMES_FROM + 99, &recipes), None);
+        assert_eq!(
+            dropped(RECIPES_FROM + 1, &recipes),
+            Some(Dropped::Recipe(recipes[1].clone()))
+        );
+        assert_eq!(dropped(RECIPES_FROM + 99, &recipes), None);
+        assert!(recipe_matches(&recipes[0], "scanlines"));
         assert!(frame_matches(Frame::Neon, "facecam"));
         assert!(!frame_matches(Frame::Soft, "cyan"));
     }

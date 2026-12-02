@@ -148,9 +148,11 @@ impl Editor {
             }
             E::DropEffect { effect, clip } => {
                 use crate::effects_drawer::Dropped;
-                match crate::effects_drawer::dropped(effect) {
+                let offered = self.drawer.effects.recipes_offered();
+                match crate::effects_drawer::dropped(effect, &offered) {
                     Some(Dropped::Effect(kind)) => self.add_effect(kind, project::ClipId(clip)),
                     Some(Dropped::Frame(frame)) => self.add_frame(frame, project::ClipId(clip)),
+                    Some(Dropped::Recipe(recipe)) => self.add_recipe(&recipe, project::ClipId(clip)),
                     None => {}
                 }
             }

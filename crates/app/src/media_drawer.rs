@@ -55,6 +55,8 @@ pub enum Picked {
     AddTitle(project::TitleStyle),
     /// Put this webcam frame's effects on the selected picture.
     AddFrame(crate::effects_drawer::frames::Frame),
+    /// Put the recipe offered at this place on the selected picture.
+    AddRecipe(u32),
     /// Show the Effects side as tiles (true) or rows: a setting.
     EffectTiles(bool),
 }
@@ -196,11 +198,13 @@ impl MediaDrawer {
                 crate::effects_drawer::Asked::AddTransition(kind) => Picked::AddTransition(kind),
                 crate::effects_drawer::Asked::AddTitle(style) => Picked::AddTitle(style),
                 crate::effects_drawer::Asked::AddFrame(frame) => Picked::AddFrame(frame),
+                crate::effects_drawer::Asked::AddRecipe(index) => Picked::AddRecipe(index),
                 crate::effects_drawer::Asked::Tiles(tiles) => Picked::EffectTiles(tiles),
             });
         }
         self.effects.previewing = None;
         self.effects.previewing_frame = None;
+        self.effects.previewing_recipe = None;
         let mut ran = None;
         ui.horizontal(|ui| {
             ran = more_menu(ui);

@@ -447,6 +447,10 @@ impl Editor {
         if let Some(err) = color_page.load_looks(&data_dir) {
             errors.push(&err);
         }
+        let mut drawer = crate::media_drawer::MediaDrawer::default();
+        if let Some(err) = drawer.effects.load_recipes(&data_dir) {
+            errors.push(&err);
+        }
         let export_page = crate::export_page::ExportPage::new(&data_dir, settings.export_pace, &mut errors);
         let settings_keeper = crate::settings::SettingsKeeper::new(&data_dir, &settings, Instant::now());
         let mut editor = Editor {
@@ -529,7 +533,7 @@ impl Editor {
                 let ctx = cc.egui_ctx.clone();
                 library::Live::start(move || ctx.request_repaint())
             },
-            drawer: Default::default(),
+            drawer,
             library_page,
             shown_page: Page::default(),
             inspector: crate::inspector::Inspector::default(),
