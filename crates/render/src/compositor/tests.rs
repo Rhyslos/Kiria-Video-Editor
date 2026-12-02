@@ -2088,3 +2088,88 @@ fn a_turned_picture_narrows_in_perspective_and_a_squashed_one_stretches() {
     );
     assert!(near(shrunk.at(2, 18), [0, 0, 0], 1), "what it leaves is empty");
 }
+
+#[test]
+fn particles_move_with_time_and_light_comes_in_where_it_says() {
+    let Some(gpu) = gpu() else { return };
+    let size = (96, 54);
+    let dark = |_: u32, _: u32| 30;
+    let plain = with_effects(&gpu, Working::Linear, size, dark, &[]);
+    for style in 0..6 {
+        let at = |time| {
+            with_effects(
+                &gpu,
+                Working::Linear,
+                size,
+                dark,
+                &[crate::Effect::Particles {
+                    style,
+                    amount: 1.0,
+                    speed: 1.0,
+                    time,
+                }],
+            )
+        };
+        let now = at(1.0);
+        assert_ne!(reds(&now), reds(&plain), "style {style} shows");
+        assert_ne!(reds(&now), reds(&at(1.5)), "style {style} moves");
+        assert_eq!(
+            reds(&now),
+            reds(&at(1.0)),
+            "style {style}: the same moment the same way"
+        );
+    }
+    let none = with_effects(
+        &gpu,
+        Working::Linear,
+        size,
+        dark,
+        &[crate::Effect::Particles {
+            style: 0,
+            amount: 0.0,
+            speed: 1.0,
+            time: 1.0,
+        }],
+    );
+    assert_eq!(reds(&none), reds(&plain), "none at none");
+    // Rays from a bright patch reach out from it; a dark picture has none.
+    let patch = |x: u32, y: u32| {
+        if (40..56).contains(&x) && (4..14).contains(&y) {
+            255
+        } else {
+            20
+        }
+    };
+    let lit = with_effects(
+        &gpu,
+        Working::Linear,
+        size,
+        patch,
+        &[crate::Effect::Rays {
+            amount: 1.0,
+            at: (0.5, 0.15),
+        }],
+    );
+    let bare = with_effects(&gpu, Working::Linear, size, patch, &[]);
+    assert!(lit.at(48, 30)[0] > bare.at(48, 30)[0] + 5, "{:?}", lit.at(48, 30));
+    let dull = with_effects(
+        &gpu,
+        Working::Linear,
+        size,
+        dark,
+        &[crate::Effect::Rays {
+            amount: 1.0,
+            at: (0.5, 0.15),
+        }],
+    );
+    assert_eq!(reds(&dull), reds(&plain));
+    let dirt = with_effects(
+        &gpu,
+        Working::Linear,
+        size,
+        |_, _| 200,
+        &[crate::Effect::Dirt { amount: 1.0 }],
+    );
+    let clean = with_effects(&gpu, Working::Linear, size, |_, _| 200, &[]);
+    assert_ne!(reds(&dirt), reds(&clean), "smudges show on a bright picture");
+}

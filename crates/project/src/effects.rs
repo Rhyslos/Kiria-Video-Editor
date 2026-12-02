@@ -202,11 +202,19 @@ pub enum EffectKind {
     Night(Amount),
     Gradient(Gradient),
     Pop(Pop),
+    Snow(Particles),
+    Rain(Particles),
+    Confetti(Particles),
+    Sparks(Particles),
+    Embers(Particles),
+    Dust(Particles),
+    Dirt(Amount),
+    Rays(Rays),
 }
 
 impl EffectKind {
     /// Every kind there is, with its usual settings: what is added.
-    pub const ALL: [EffectKind; 48] = [
+    pub const ALL: [EffectKind; 56] = [
         EffectKind::Vignette(Vignette::USUAL),
         EffectKind::Grain(Grain::USUAL),
         EffectKind::Sharpen(Sharpen::USUAL),
@@ -255,6 +263,14 @@ impl EffectKind {
         EffectKind::Night(Amount { amount: ONE }),
         EffectKind::Gradient(Gradient::USUAL),
         EffectKind::Pop(Pop::USUAL),
+        EffectKind::Snow(Particles::USUAL),
+        EffectKind::Rain(Particles::USUAL),
+        EffectKind::Confetti(Particles::USUAL),
+        EffectKind::Sparks(Particles::USUAL),
+        EffectKind::Embers(Particles::USUAL),
+        EffectKind::Dust(Particles::USUAL),
+        EffectKind::Dirt(Amount { amount: ONE * 6 / 10 }),
+        EffectKind::Rays(Rays::USUAL),
     ];
 
     /// Its name, as the interface shows it.
@@ -308,6 +324,14 @@ impl EffectKind {
             EffectKind::Night(_) => "Night vision",
             EffectKind::Gradient(_) => "Gradient map",
             EffectKind::Pop(_) => "Colour pop",
+            EffectKind::Snow(_) => "Snow",
+            EffectKind::Rain(_) => "Rain",
+            EffectKind::Confetti(_) => "Confetti",
+            EffectKind::Sparks(_) => "Sparks",
+            EffectKind::Embers(_) => "Embers",
+            EffectKind::Dust(_) => "Dust",
+            EffectKind::Dirt(_) => "Lens dirt",
+            EffectKind::Rays(_) => "Light rays",
         }
     }
 
@@ -395,12 +419,33 @@ impl EffectKind {
                 g.highlights.blue,
             ],
             EffectKind::Pop(p) => vec![p.amount, p.hue, p.width],
+            EffectKind::Snow(p)
+            | EffectKind::Rain(p)
+            | EffectKind::Confetti(p)
+            | EffectKind::Sparks(p)
+            | EffectKind::Embers(p)
+            | EffectKind::Dust(p) => vec![p.amount, p.speed],
+            EffectKind::Dirt(a) => vec![a.amount],
+            EffectKind::Rays(r) => vec![r.amount, r.x, r.y],
         }
     }
 
     /// The same effect with its settings set from `numbers` (as
     /// [`EffectKind::numbers`] gives them; missing ones kept), each kept
     /// within its limits and a box inside the picture.
+    /// The same kind of particles with `settings`; any other kind as it is.
+    fn with_particles(&self, settings: Particles) -> EffectKind {
+        match self {
+            EffectKind::Snow(_) => EffectKind::Snow(settings),
+            EffectKind::Rain(_) => EffectKind::Rain(settings),
+            EffectKind::Confetti(_) => EffectKind::Confetti(settings),
+            EffectKind::Sparks(_) => EffectKind::Sparks(settings),
+            EffectKind::Embers(_) => EffectKind::Embers(settings),
+            EffectKind::Dust(_) => EffectKind::Dust(settings),
+            other => *other,
+        }
+    }
+
     pub fn with_numbers(&self, numbers: &[i32]) -> EffectKind {
         let mut n = self.numbers();
         for (into, from) in n.iter_mut().zip(numbers) {
@@ -592,6 +637,21 @@ impl EffectKind {
                 hue: n[1],
                 width: n[2],
             }),
+            EffectKind::Snow(_)
+            | EffectKind::Rain(_)
+            | EffectKind::Confetti(_)
+            | EffectKind::Sparks(_)
+            | EffectKind::Embers(_)
+            | EffectKind::Dust(_) => self.with_particles(Particles {
+                amount: n[0],
+                speed: n[1],
+            }),
+            EffectKind::Dirt(_) => EffectKind::Dirt(Amount { amount: n[0] }),
+            EffectKind::Rays(_) => EffectKind::Rays(Rays {
+                amount: n[0],
+                x: n[1],
+                y: n[2],
+            }),
         }
     }
 
@@ -662,6 +722,14 @@ impl EffectKind {
                 .and_then(|()| g.middle.check("Gradient map"))
                 .and_then(|()| g.highlights.check("Gradient map")),
             EffectKind::Pop(p) => shares("Colour pop", &[p.amount, p.hue, p.width]),
+            EffectKind::Snow(p)
+            | EffectKind::Rain(p)
+            | EffectKind::Confetti(p)
+            | EffectKind::Sparks(p)
+            | EffectKind::Embers(p)
+            | EffectKind::Dust(p) => shares(self.name(), &[p.amount, p.speed]),
+            EffectKind::Dirt(a) => shares("Lens dirt", &[a.amount]),
+            EffectKind::Rays(r) => shares("Light rays", &[r.amount, r.x, r.y]),
         }
     }
 }
@@ -1616,6 +1684,42 @@ impl Pop {
         amount: ONE,
         hue: 0,
         width: ONE / 3,
+    };
+}
+
+/// Particles over the picture: snow, rain, confetti, sparks, embers or
+/// dust, by its kind (format 60).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Particles {
+    /// How many: 0 to [`ONE`].
+    pub amount: i32,
+    /// How fast they move: 0 to [`ONE`].
+    pub speed: i32,
+}
+
+impl Particles {
+    pub const USUAL: Particles = Particles {
+        amount: ONE / 2,
+        speed: ONE / 2,
+    };
+}
+
+/// Rays of light streaming out from the bright parts of the picture round
+/// a point, as sunlight through trees (format 60).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rays {
+    /// How bright: 0 to [`ONE`].
+    pub amount: i32,
+    /// Where the light comes from: shares of the picture's width and height.
+    pub x: i32,
+    pub y: i32,
+}
+
+impl Rays {
+    pub const USUAL: Rays = Rays {
+        amount: ONE / 2,
+        x: ONE / 2,
+        y: ONE / 5,
     };
 }
 
