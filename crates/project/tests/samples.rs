@@ -259,6 +259,19 @@ fn rich_project() -> Project {
     let effects = (61..69).fold(effects, |e, i| e.with_added(project::EffectKind::ALL[i]).0);
     // An echo (format 64).
     let effects = effects.with_added(project::EffectKind::ALL[69]).0;
+    // The wave masked to a rectangle whose middle moves (format 66).
+    let mut effects = effects;
+    if let Some(wave) = effects.0.iter_mut().find(|e| e.kind.name() == "Wave") {
+        wave.mask = Some(project::Mask {
+            shape: project::MaskShape::Rectangle,
+            ..project::Mask::MIDDLE
+        });
+        let (start, later) = (Time::ZERO, Time::seconds(1));
+        wave.keys
+            .set(project::Effect::MASK_X, start, (start, start), 300_000);
+        wave.keys
+            .set(project::Effect::MASK_X, later, (later, later), 700_000);
+    }
     // Graded on the Color page: warmer and a stop down, its shadows
     // lifted a little towards blue (format 28).
     let mut grade = project::Grade::default();
@@ -1542,6 +1555,27 @@ fn the_current_sample_has_the_distortions() {
     ] {
         assert!(names.contains(&name), "{name}");
     }
+}
+
+#[test]
+fn the_current_sample_has_a_masked_wave_that_moves() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    let clip = &project.active().expect("a timeline").video_tracks[0].clips[0];
+    let wave = clip
+        .effects
+        .iter()
+        .find(|e| e.kind.name() == "Wave")
+        .expect("a wave");
+    assert_eq!(wave.mask.map(|m| m.shape), Some(project::MaskShape::Rectangle));
+    assert_eq!(wave.mask_at(Time::seconds(1)).map(|m| m.x), Some(700_000));
+    assert!(clip.effects.check().is_ok());
+}
+
+#[test]
+fn version_65_sample_has_no_masked_effect() {
+    let project = file::load(&sample_path(65)).expect("the version 65 sample opens");
+    let clip = &project.active().expect("a timeline").video_tracks[0].clips[0];
+    assert!(clip.effects.iter().all(|e| e.mask.is_none()));
 }
 
 #[test]

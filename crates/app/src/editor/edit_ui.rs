@@ -552,7 +552,12 @@ impl Editor {
             self.go_to(at);
         }
         if let Some((clip, effect)) = self.inspector.follow.take()
-            && let Err(err) = self.start_follow(clip, effect)
+            && let Err(err) = self.start_follow(clip, effect, false)
+        {
+            self.errors.push(&err);
+        }
+        if let Some((clip, effect)) = self.inspector.follow_mask.take()
+            && let Err(err) = self.start_follow(clip, effect, true)
         {
             self.errors.push(&err);
         }

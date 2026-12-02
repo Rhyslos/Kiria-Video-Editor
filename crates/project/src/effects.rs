@@ -36,6 +36,11 @@ pub struct Effect {
     /// place in [`EffectKind::numbers`], keyframes at moments of the file.
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub keys: EffectKeys,
+    /// Where on the picture it applies (format 66): inside a shape, fading
+    /// out over its feather, or outside it when inverted; everywhere when
+    /// none. Its middle can be keyframed ([`Effect::MASK_X`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask: Option<crate::grade::Mask>,
 }
 
 /// An effect's keyframes: per setting (its place in
@@ -104,6 +109,48 @@ impl EffectKeys {
 }
 
 impl Effect {
+    /// Where the mask's middle across, then down, are kept among the
+    /// effect's keyframes: past any effect's own settings.
+    pub const MASK_X: usize = 200;
+    pub const MASK_Y: usize = 201;
+
+    /// Whether a mask can go on it: not on effects that draw past the
+    /// picture's edges or make room around it, nor on one drawn as copies
+    /// of the clip (echo).
+    pub fn can_be_masked(kind: &EffectKind) -> bool {
+        !matches!(
+            kind,
+            EffectKind::Outline(_) | EffectKind::Shadow(_) | EffectKind::Backdrop(_) | EffectKind::Echo(_)
+        )
+    }
+
+    /// Its mask at `at` (a moment of the clip's file): its middle where
+    /// keyframed, worked out with the settings' whole-number steps.
+    pub fn mask_at(&self, at: Time) -> Option<crate::grade::Mask> {
+        let mut mask = self.mask?;
+        if let Some(x) = value_at(self.keys.of(Self::MASK_X), at) {
+            mask.x = x;
+        }
+        if let Some(y) = value_at(self.keys.of(Self::MASK_Y), at) {
+            mask.y = y;
+        }
+        Some(mask)
+    }
+
+    /// The effect with its mask following `places` (moments of the file,
+    /// with the left and top of a box the mask's size around its middle):
+    /// keyframes on the mask's middle at each. Unchanged without a mask.
+    pub fn mask_following(&self, places: &[(Time, (i32, i32))]) -> Effect {
+        let Some(mask) = self.mask else {
+            return self.clone();
+        };
+        let middles: Vec<(Time, (i32, i32))> = places
+            .iter()
+            .map(|(at, (left, top))| (*at, (left + mask.width / 2, top + mask.height / 2)))
+            .collect();
+        self.keyed_pair(Self::MASK_X, &middles)
+    }
+
     /// The effect with its box following `places` (moments of the file,
     /// with the box's left and top in millionths of the picture): Left
     /// and Top keyframes at each, in place of the ones between the first
@@ -2179,6 +2226,7 @@ impl Effects {
             off: false,
             kind,
             keys: EffectKeys::default(),
+            mask: None,
         });
         (Effects(more), id)
     }
@@ -2193,11 +2241,17 @@ impl Effects {
                     .fix("This is a bug in the app; please report it."));
             }
             effect.kind.check()?;
+            if let Some(mask) = &effect.mask {
+                mask.check()?;
+            }
             let count = effect.kind.numbers().len();
             for (index, keys) in &effect.keys.0 {
                 let in_order = keys.windows(2).all(|pair| pair[0].at < pair[1].at);
                 let in_range = keys.iter().all(|k| (0..=ONE).contains(&k.value));
-                if usize::from(*index) >= count || keys.is_empty() || !in_order || !in_range {
+                let index = usize::from(*index);
+                let a_mask_middle =
+                    effect.mask.is_some() && (index == Effect::MASK_X || index == Effect::MASK_Y);
+                if (index >= count && !a_mask_middle) || keys.is_empty() || !in_order || !in_range {
                     return Err(out_of_range(effect.kind.name()));
                 }
             }
@@ -2220,6 +2274,30 @@ fn out_of_range(effect: &str) -> AppError {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_mask_moves_with_its_keyframes_and_follows_as_a_box_does() {
+        let (effects, id) = Effects::default().with_added(EffectKind::Mono(Amount::WHOLLY));
+        let mut effect = effects.get(id).unwrap().clone();
+        assert_eq!(effect.mask_at(Time::ZERO), None);
+        assert_eq!(effect.mask_following(&[(Time::ZERO, (0, 0))]), effect);
+        effect.mask = Some(crate::grade::Mask::MIDDLE);
+        let places = [
+            (Time::ZERO, (100_000, 200_000)),
+            (Time::seconds(1), (300_000, 200_000)),
+        ];
+        let followed = effect.mask_following(&places);
+        let half = crate::grade::Mask::MIDDLE.width / 2;
+        assert_eq!(followed.mask_at(Time::seconds(1)).unwrap().x, 300_000 + half);
+        assert_eq!(followed.mask_at(Time::ZERO).unwrap().x, 100_000 + half);
+        let checked = Effects(vec![followed.clone()]);
+        assert!(checked.check().is_ok(), "a mask's keyframes are allowed");
+        let mut unmasked = followed;
+        unmasked.mask = None;
+        assert!(Effects(vec![unmasked]).check().is_err(), "but not without a mask");
+        assert!(!Effect::can_be_masked(&EffectKind::Outline(Outline::USUAL)));
+        assert!(Effect::can_be_masked(&EffectKind::Mono(Amount::WHOLLY)));
+    }
 
     #[test]
     fn a_strobe_is_dark_the_second_half_of_each_flash() {

@@ -620,18 +620,9 @@ fn limits(layer: &project::GradeLayer) -> [[f32; 4]; 4] {
         ];
     }
     if let Some(m) = &layer.mask {
-        rows[2] = [
-            fraction(m.x),
-            fraction(m.y),
-            fraction(m.width),
-            fraction(m.height),
-        ];
-        let shape = match m.shape {
-            project::MaskShape::Ellipse => 1.0,
-            project::MaskShape::Rectangle => 2.0,
-        };
-        let turn = (f64::from(m.turn) / 1_000_000.0).to_radians() as f32;
-        rows[3] = [turn, fraction(m.feather), if m.invert { 1.0 } else { 0.0 }, shape];
+        let masked = mask_rows(m);
+        rows[2] = masked[2];
+        rows[3] = masked[3];
     }
     rows
 }
@@ -654,7 +645,13 @@ fn effect_passes(clip: &Clip, at: Time) -> Vec<render::Effect> {
     // Settings that change over the clip are read at the moment of the file.
     let source = clip.source_at(at);
     let mut passes = Vec::new();
-    for kind in clip.effects.applied().map(|effect| effect.kind_at(source)) {
+    for effect in clip.effects.applied() {
+        let kind = effect.kind_at(source);
+        // A masked effect's passes go between a mask's start and end.
+        let first_pass = passes.len();
+        let mask = effect
+            .mask_at(source)
+            .filter(|_| project::Effect::can_be_masked(&kind));
         let pass = match kind {
             project::EffectKind::Vignette(v) => render::Effect::Vignette {
                 amount: fraction(v.amount),
@@ -1010,8 +1007,33 @@ fn effect_passes(clip: &Clip, at: Time) -> Vec<render::Effect> {
         {
             passes.push(zoom_sharpened(fraction(z.sharpen), scale));
         }
+        if let Some(mask) = mask {
+            passes.insert(first_pass, render::Effect::MaskStart);
+            let rows = mask_rows(&mask);
+            passes.push(render::Effect::MaskEnd {
+                mask: [rows[2], rows[3]],
+            });
+        }
     }
     passes
+}
+
+/// A mask as a grade's limit rows take it (rows 2 and 3).
+fn mask_rows(m: &project::grade::Mask) -> [[f32; 4]; 4] {
+    let mut rows = [[0.0f32; 4]; 4];
+    rows[2] = [
+        fraction(m.x),
+        fraction(m.y),
+        fraction(m.width),
+        fraction(m.height),
+    ];
+    let shape = match m.shape {
+        project::MaskShape::Ellipse => 1.0,
+        project::MaskShape::Rectangle => 2.0,
+    };
+    let turn = (f64::from(m.turn) / 1_000_000.0).to_radians() as f32;
+    rows[3] = [turn, fraction(m.feather), if m.invert { 1.0 } else { 0.0 }, shape];
+    rows
 }
 
 /// The detail brought back into a picture enlarged `scale` times by a
@@ -1197,6 +1219,35 @@ pub(crate) mod tests {
         .apply(&with_track)
         .unwrap();
         (placed, track)
+    }
+
+    #[test]
+    fn a_masked_effect_is_wrapped_in_its_mask_and_one_that_cant_be_is_not() {
+        let mut project = project_with_a_long_clip();
+        let clip = &mut project.sequences[0].video_tracks[0].clips[0];
+        let (effects, _) = clip.effects.with_added(project::EffectKind::ALL[0]);
+        let (mut effects, _) =
+            effects.with_added(project::EffectKind::Outline(project::effects::Outline::USUAL));
+        for effect in effects.0.iter_mut() {
+            effect.mask = Some(project::Mask::MIDDLE);
+        }
+        clip.effects = effects;
+        let mut moved = clip.effects.0[0].clone();
+        moved.keys.set(
+            project::Effect::MASK_X,
+            Time::ZERO,
+            (Time::ZERO, Time::ZERO),
+            100_000,
+        );
+        clip.effects.0[0] = moved;
+        let passes = effect_passes(&project.sequences[0].video_tracks[0].clips[0], Time::seconds(1));
+        assert!(matches!(passes[0], render::Effect::MaskStart));
+        let render::Effect::MaskEnd { mask } = passes[2] else {
+            panic!("{passes:?}");
+        };
+        assert!((mask[0][0] - 0.1).abs() < 1e-6, "the keyed middle");
+        assert!(matches!(passes[3], render::Effect::Outline { .. }), "{passes:?}");
+        assert_eq!(passes.len(), 4);
     }
 
     #[test]
