@@ -630,7 +630,9 @@ fn transition(p: &Painter, r: Rect, kind: TransitionKind) {
         TransitionKind::Crossfade
         | TransitionKind::CrossfadeStraight
         | TransitionKind::CrossfadeSmooth
-        | TransitionKind::DipToSilence => crossfade(p, r, kind),
+        | TransitionKind::DipToSilence
+        | TransitionKind::TapeStop
+        | TransitionKind::Muffle => crossfade(p, r, kind),
         TransitionKind::Dissolve => {
             scene(p, r, SKY, GROUND);
             // The second shot over it, stronger to the right.

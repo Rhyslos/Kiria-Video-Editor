@@ -11,6 +11,8 @@
 //! that far ahead and comes out in place; after a jump (or once it is
 //! turned on) that much is read first and thrown away, filling the gate.
 
+pub(crate) mod tape;
+
 use audio::dsp::cleanup::{LATENCY, NoiseProfile, SpectralGate};
 use audio::dsp::filters::Eq;
 use audio::dsp::modulation::Modulate;
@@ -36,6 +38,7 @@ pub(crate) struct Chain {
     voice: Voice,
     crusher: Crusher,
     modulate: Modulate,
+    tape: tape::Tape,
     /// The timeline sample (at the mixer's rate) the next sample out is.
     next: i64,
     left: Vec<f32>,
@@ -63,6 +66,7 @@ impl Chain {
             voice: Voice::new(rate as f32, clip.fx.voice),
             crusher: Crusher::new(clip.fx.crush),
             modulate: Modulate::new(rate as f32, clip.fx.modulation),
+            tape: tape::Tape::new(rate),
             next,
             left: Vec::new(),
             right: Vec::new(),
@@ -101,6 +105,14 @@ impl Chain {
             frame[0] = self.left[i];
             frame[1] = self.right[i];
         }
+    }
+
+    /// Runs interleaved stereo `samples`, out of [`Chain::process`] and
+    /// the first at timeline sample `at`, through the clip's moments: its
+    /// tape start and stop, stutter, and a tape stop or muffle across a
+    /// crossfade.
+    pub(crate) fn finish(&mut self, samples: &mut [f32], at: i64, moments: &tape::Moments) {
+        self.tape.process(samples, at, moments);
     }
 
     /// Takes in a change of its clip's settings: the EQ's and the clean-up's

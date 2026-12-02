@@ -79,6 +79,12 @@ pub enum TransitionKind {
     CrossfadeSmooth,
     /// Sound: the last out to silence by the cut, then the next in from it.
     DipToSilence,
+    /// Sound (format 58): the last slows to a halt as a tape stopped,
+    /// while the next comes in.
+    TapeStop,
+    /// Sound (format 58): the last becomes more and more muffled as it
+    /// goes out, the next clears as it comes in.
+    Muffle,
 }
 
 impl TransitionKind {
@@ -105,11 +111,13 @@ impl TransitionKind {
     ];
 
     /// The sound crossfades, in the order offered.
-    pub const SOUND: [TransitionKind; 4] = [
+    pub const SOUND: [TransitionKind; 6] = [
         TransitionKind::Crossfade,
         TransitionKind::CrossfadeStraight,
         TransitionKind::CrossfadeSmooth,
         TransitionKind::DipToSilence,
+        TransitionKind::TapeStop,
+        TransitionKind::Muffle,
     ];
 
     /// The picture transitions then the sound crossfades: what a drag from
@@ -140,6 +148,8 @@ impl TransitionKind {
                 let inn = ((2.0 * x - 1.0).max(0.0) * FRAC_PI_2).sin();
                 (out, inn)
             }
+            // The tape keeps its level as it slows, then drops at the end.
+            TransitionKind::TapeStop => (1.0 - x.powi(4), (FRAC_PI_2 * x).sin()),
             _ => ((FRAC_PI_2 * (1.0 - x)).sin(), (FRAC_PI_2 * x).sin()),
         }
     }
@@ -170,6 +180,8 @@ impl TransitionKind {
             TransitionKind::CrossfadeStraight => "Straight crossfade",
             TransitionKind::CrossfadeSmooth => "Smooth crossfade",
             TransitionKind::DipToSilence => "Dip to silence",
+            TransitionKind::TapeStop => "Tape stop",
+            TransitionKind::Muffle => "Muffle",
         }
     }
 }

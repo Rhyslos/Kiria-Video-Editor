@@ -31,6 +31,17 @@ pub struct ClipFx {
     /// A slow wave through the sound (format 57), after the crush.
     #[serde(skip_serializing_if = "crate::defaults::is_default")]
     pub modulation: Modulation,
+    /// The sound winds up from a halt over its first moments, as a tape
+    /// started (format 58).
+    #[serde(skip_serializing_if = "crate::defaults::is_default")]
+    pub tape_start: bool,
+    /// The sound slows to a halt over its last moments, as a tape stopped
+    /// (format 58).
+    #[serde(skip_serializing_if = "crate::defaults::is_default")]
+    pub tape_stop: bool,
+    /// Its first eighth of a second played four times, then on (format 58).
+    #[serde(skip_serializing_if = "crate::defaults::is_default")]
+    pub stutter: bool,
 }
 
 /// A slow wave through a sound.
@@ -147,6 +158,9 @@ impl ClipFx {
             || self.voice != VoiceStyle::Off
             || self.crush != Crush::Off
             || self.modulation != Modulation::Off
+            || self.tape_start
+            || self.tape_stop
+            || self.stutter
     }
 
     /// Whether `clip`'s sound is shifted back to its own pitch: kept, and

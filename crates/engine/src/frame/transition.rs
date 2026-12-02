@@ -153,7 +153,9 @@ fn looks(kind: TransitionKind, done: f64) -> (Option<Change>, Option<Change>) {
         | TransitionKind::Crossfade
         | TransitionKind::CrossfadeStraight
         | TransitionKind::CrossfadeSmooth
-        | TransitionKind::DipToSilence => (
+        | TransitionKind::DipToSilence
+        | TransitionKind::TapeStop
+        | TransitionKind::Muffle => (
             some(Change::NONE),
             some(Change {
                 opacity: done,

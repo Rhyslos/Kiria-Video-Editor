@@ -22,6 +22,9 @@ fn voice_tip(voice: VoiceStyle) -> &'static str {
     }
 }
 
+/// One of a clip's tape switches, to flip.
+type Field = fn(&mut ClipFx) -> &mut bool;
+
 /// What a wave does, for its button's tooltip.
 fn modulation_tip(modulation: Modulation) -> &'static str {
     match modulation {
@@ -54,6 +57,15 @@ pub(super) fn section(
     }
     if fx.modulation != Modulation::Off {
         said.push(fx.modulation.name().to_lowercase());
+    }
+    for (on, name) in [
+        (fx.tape_start, "tape start"),
+        (fx.tape_stop, "tape stop"),
+        (fx.stutter, "stutter"),
+    ] {
+        if on {
+            said.push(name.to_owned());
+        }
     }
     let summary = match said.is_empty() {
         true => "None".to_owned(),
@@ -112,12 +124,46 @@ pub(super) fn section(
                 }
             }
         });
+        ui.horizontal_wrapped(|ui| {
+            inspector::label_cell(ui, theme, "Tape", 86.0);
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let toggles: [(bool, &str, &str, Field); 3] = [
+                (
+                    fx.tape_start,
+                    "Start",
+                    "Winds up from a halt over its first moments, as a tape started",
+                    |f| &mut f.tape_start,
+                ),
+                (
+                    fx.tape_stop,
+                    "Stop",
+                    "Slows to a halt over its last moments, as a tape stopped",
+                    |f| &mut f.tape_stop,
+                ),
+                (
+                    fx.stutter,
+                    "Stutter",
+                    "Its first eighth of a second four times, then on",
+                    |f| &mut f.stutter,
+                ),
+            ];
+            for (on, name, tip, field) in toggles {
+                if ui.selectable_label(on, name).on_hover_text(tip).clicked() {
+                    let mut next = fx.clone();
+                    *field(&mut next) = !on;
+                    picked = Some(next);
+                }
+            }
+        });
     });
     if clicks.reset {
         picked = Some(ClipFx {
             voice: VoiceStyle::Off,
             crush: Crush::Off,
             modulation: Modulation::Off,
+            tape_start: false,
+            tape_stop: false,
+            stutter: false,
             ..fx.clone()
         });
     }
@@ -131,6 +177,9 @@ pub(super) fn section(
                 voice: chosen.voice,
                 crush: chosen.crush,
                 modulation: chosen.modulation,
+                tape_start: chosen.tape_start,
+                tape_stop: chosen.tape_stop,
+                stutter: chosen.stutter,
                 ..c.fx.clone()
             }),
         })
