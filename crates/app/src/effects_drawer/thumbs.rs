@@ -512,6 +512,17 @@ fn effect(p: &Painter, r: Rect, kind: EffectKind) {
                 p.circle_filled(at(r, x, y), 1.2, Color32::from_white_alpha(120));
             }
         }
+        EffectKind::Echo(_) => {
+            // A ball and fainter copies of it behind.
+            for i in (0..4).rev() {
+                let alpha = 255 - i * 60;
+                p.circle_filled(
+                    at(r, 0.7 - i as f32 * 0.13, 0.5),
+                    r.height() * 0.16,
+                    Color32::from_rgba_unmultiplied(255, 210, 90, alpha as u8),
+                );
+            }
+        }
         EffectKind::Strobe(_) => {
             p.rect_filled(Rect::from_min_max(r.min, at(r, 0.5, 1.0)), 0.0, Color32::BLACK);
             let bolt = [

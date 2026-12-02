@@ -223,11 +223,12 @@ pub enum EffectKind {
     Frost(Flow),
     Drift(Flow),
     Strobe(Strobe),
+    Echo(Echo),
 }
 
 impl EffectKind {
     /// Every kind there is, with its usual settings: what is added.
-    pub const ALL: [EffectKind; 69] = [
+    pub const ALL: [EffectKind; 70] = [
         EffectKind::Vignette(Vignette::USUAL),
         EffectKind::Grain(Grain::USUAL),
         EffectKind::Sharpen(Sharpen::USUAL),
@@ -301,6 +302,7 @@ impl EffectKind {
         }),
         EffectKind::Drift(Flow::USUAL),
         EffectKind::Strobe(Strobe::USUAL),
+        EffectKind::Echo(Echo::USUAL),
     ];
 
     /// Its name, as the interface shows it.
@@ -375,6 +377,7 @@ impl EffectKind {
             EffectKind::Frost(_) => "Frosted glass",
             EffectKind::Drift(_) => "Noise drift",
             EffectKind::Strobe(_) => "Strobe",
+            EffectKind::Echo(_) => "Echo and trails",
         }
     }
 
@@ -489,6 +492,7 @@ impl EffectKind {
             EffectKind::Ripple(r) => vec![r.amount, r.size, r.speed, r.x, r.y],
             EffectKind::Swirl(t) | EffectKind::Bulge(t) => vec![t.amount, t.radius, t.x, t.y],
             EffectKind::Strobe(s) => vec![s.amount, s.rate],
+            EffectKind::Echo(e) => vec![e.amount, e.copies, e.delay, e.trails],
         }
     }
 
@@ -774,6 +778,12 @@ impl EffectKind {
                 amount: n[0],
                 rate: n[1],
             }),
+            EffectKind::Echo(_) => EffectKind::Echo(Echo {
+                amount: n[0],
+                copies: n[1],
+                delay: n[2],
+                trails: n[3],
+            }),
         }
     }
 
@@ -869,6 +879,7 @@ impl EffectKind {
                 shares(self.name(), &[t.amount, t.radius, t.x, t.y])
             }
             EffectKind::Strobe(s) => shares("Strobe", &[s.amount, s.rate]),
+            EffectKind::Echo(e) => shares("Echo and trails", &[e.amount, e.copies, e.delay, e.trails]),
         }
     }
 }
@@ -2029,6 +2040,47 @@ impl Strobe {
     pub fn dark(&self, since: f64) -> bool {
         let flashes = (since.max(0.0) * self.per_second() * 100_000.0).round() as i64;
         flashes % 100_000 >= 50_000
+    }
+}
+
+/// Earlier moments of the clip seen with it: fading copies of what was
+/// there (an echo), or only their light, as trails behind what moves
+/// (format 64). Not a pass of its own: the engine draws the copies as
+/// pictures of the clip at earlier moments.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Echo {
+    /// How strong the copies are: 0 to [`ONE`].
+    pub amount: i32,
+    /// How many: 0 (one) to [`ONE`] (eight), in whole steps.
+    pub copies: i32,
+    /// How far apart in time: 0 to [`ONE`] (a second).
+    pub delay: i32,
+    /// Trails, only the copies' light over the picture: on at [`ONE`];
+    /// an echo, the picture and its copies mixed, at 0.
+    pub trails: i32,
+}
+
+impl Echo {
+    pub const USUAL: Echo = Echo {
+        amount: ONE / 2,
+        copies: ONE * 3 / 7,
+        delay: ONE / 10,
+        trails: 0,
+    };
+
+    /// How many copies: 1 to 8.
+    pub fn count(&self) -> u32 {
+        1 + (f64::from(self.copies.clamp(0, ONE)) / f64::from(ONE) * 7.0).round() as u32
+    }
+
+    /// How far apart the copies are in time, to the flick.
+    pub fn apart(&self) -> crate::time::Time {
+        crate::time::Time::from_ratio(i64::from(self.delay.clamp(0, ONE)), ONE as u64)
+            .unwrap_or(crate::time::Time::ZERO)
+    }
+
+    pub fn is_trails(&self) -> bool {
+        self.trails >= ONE / 2
     }
 }
 

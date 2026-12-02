@@ -215,6 +215,10 @@ fn about(kind: &EffectKind) -> (&'static str, &'static str) {
         EffectKind::Frost(_) => ("Distort", "Seen through frosted glass"),
         EffectKind::Drift(_) => ("Distort", "Slowly drifting and bending, as in a dream"),
         EffectKind::Strobe(_) => ("Distort", "Flashing dark and back, as under a strobe light"),
+        EffectKind::Echo(_) => (
+            "Distort",
+            "Fading copies of a moment ago, or trails of light behind what moves",
+        ),
         EffectKind::Timer(_) => (
             "Overlays",
             "A digital clock counting down to the clip's end, or up",
