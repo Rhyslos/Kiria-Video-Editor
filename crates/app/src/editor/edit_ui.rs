@@ -104,6 +104,41 @@ impl Editor {
         }
     }
 
+    /// Puts `recipe`'s effects on `clip` after its own (one undo step);
+    /// says why not when it can't have them.
+    pub(super) fn add_recipe(&mut self, recipe: &project::recipes::Recipe, clip: project::ClipId) {
+        let result = self.with_document(|d| {
+            let sequence = d.project().active_sequence;
+            d.apply(crate::effects_drawer::recipe_command(sequence, clip, recipe))
+        });
+        match result {
+            Ok(()) => {
+                self.selected = vec![clip];
+                self.status = format!("{} added: tune its effects in the inspector", recipe.name);
+            }
+            Err(err) => self.errors.push(&err),
+        }
+    }
+
+    /// Opens the dialog naming a recipe made of `clip`'s effects switched
+    /// on, with their settings at the playhead.
+    fn ask_recipe_name(&mut self, clip: project::ClipId) {
+        let Some(project) = self.document.as_ref().map(|d| d.project()) else {
+            return;
+        };
+        let Some(found) = project.active().and_then(|seq| {
+            seq.video_tracks
+                .iter()
+                .flat_map(|t| t.clips.iter())
+                .find(|c| c.id == clip)
+        }) else {
+            return;
+        };
+        let at = found.source_at(self.viewer.playhead.max(found.start).min(found.end()));
+        let effects = found.effects.clone();
+        self.drawer.effects.ask_recipe_name(effects, at);
+    }
+
     /// Puts a transition of `kind` into `clip` from the clip before it, at
     /// the usual length (one undo step), and selects the clip so the
     /// inspector shows it.
@@ -146,13 +181,19 @@ impl Editor {
         let clip = crate::inspector::effects_target(p, &self.selected)?;
         let base = being_changed.as_ref().unwrap_or(p);
         let sequence = base.active_sequence;
+        let drawer = &self.drawer.effects;
         let command = match (
-            self.drawer.effects.previewing,
-            self.drawer.effects.previewing_frame,
+            drawer.previewing,
+            drawer.previewing_frame,
+            drawer.previewing_recipe,
         ) {
-            (Some(kind), _) => Command::AddEffect { sequence, clip, kind },
-            (None, Some(frame)) => frame.command(base, sequence, clip)?,
-            (None, None) => return None,
+            (Some(kind), _, _) => Command::AddEffect { sequence, clip, kind },
+            (None, Some(frame), _) => frame.command(base, sequence, clip)?,
+            (None, None, Some(index)) => {
+                let recipe = drawer.recipes_offered().get(index as usize)?.clone();
+                crate::effects_drawer::recipe_command(sequence, clip, &recipe)
+            }
+            (None, None, None) => return None,
         };
         command.apply(base).ok().or(being_changed)
     }
@@ -195,6 +236,18 @@ impl Editor {
             self.drawer.open = !self.drawer.open;
         }
         let ctx = ui.ctx().clone();
+        if let Some(err) = self.drawer.effects.recipe_dialog(&ctx, &self.theme) {
+            self.errors.push(&err);
+        }
+        if let Some(recipes) = self.drawer.effects.recipes_to_save() {
+            let data_dir = self.data_dir.clone();
+            drop(self.jobs.submit_write(
+                jobs::PoolKind::Analysis,
+                jobs::Priority::Interactive,
+                "save effect recipes",
+                move |_| recipes.save(&data_dir),
+            ));
+        }
         if self.drawer.open && ui_kit::drawer::clicked_away(&ctx, tab) {
             self.drawer.open = false;
         }
@@ -282,6 +335,22 @@ impl Editor {
                         self.status =
                             "Select a picture to put the frame round, or drag it onto a clip".to_owned()
                     }
+                }
+                None
+            }
+            Some(Picked::AddRecipe(index)) => {
+                let target = self
+                    .document
+                    .as_ref()
+                    .and_then(|d| crate::inspector::effects_target(d.project(), &self.selected));
+                let recipe = self.drawer.effects.recipes_offered().get(index as usize).cloned();
+                match (target, recipe) {
+                    (Some(clip), Some(recipe)) => self.add_recipe(&recipe, clip),
+                    (None, _) => {
+                        self.status =
+                            "Select a picture to put the recipe on, or drag it onto a clip".to_owned()
+                    }
+                    (Some(_), None) => {}
                 }
                 None
             }
@@ -492,6 +561,9 @@ impl Editor {
         }
         if let Some(clip) = self.inspector.find_bars.take() {
             self.find_bars(clip);
+        }
+        if let Some(clip) = self.inspector.keep_recipe.take() {
+            self.ask_recipe_name(clip);
         }
         if let Some((clip, effect)) = self.inspector.beats.take()
             && let Err(err) = self.find_beats(clip, effect)

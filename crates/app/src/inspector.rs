@@ -118,6 +118,8 @@ pub struct Inspector {
     pub steady: Option<(ClipId, project::EffectId)>,
     /// "Find the beats" on a Beat pulse: the clip and the effect.
     pub beats: Option<(ClipId, project::EffectId)>,
+    /// "Keep as a recipe" under a picture's effects: the clip.
+    pub keep_recipe: Option<ClipId>,
     /// "Black bars" in Crop: the clip whose bars to find and cut away.
     /// The page takes it and looks on a worker.
     pub find_bars: Option<ClipId>,
@@ -581,6 +583,9 @@ impl Inspector {
         }
         if let Some(effect) = asked.beats {
             self.beats = Some((clip.id, effect));
+        }
+        if asked.keep_recipe {
+            self.keep_recipe = Some(clip.id);
         }
         if let Some(effect) = asked.steady {
             self.steady = Some((clip.id, effect));

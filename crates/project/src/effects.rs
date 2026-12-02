@@ -793,7 +793,7 @@ impl EffectKind {
     }
 
     /// Whether its settings are within what the interface offers.
-    fn check(&self) -> diag::Result<()> {
+    pub fn check(&self) -> diag::Result<()> {
         match self {
             EffectKind::Vignette(v) => shares("Vignette", &[v.amount, v.size, v.softness]),
             EffectKind::Grain(g) => shares("Film grain", &[g.amount, g.size]),

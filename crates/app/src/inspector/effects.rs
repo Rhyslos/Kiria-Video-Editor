@@ -36,6 +36,8 @@ pub struct Asked {
     pub steady: Option<project::EffectId>,
     /// The Beat pulse whose beats are to be found in the music under it.
     pub beats: Option<project::EffectId>,
+    /// "Keep as a recipe": the effects shown, to be named and kept.
+    pub keep_recipe: bool,
 }
 
 /// Where the playhead is, for the settings shown and the keyframe controls.
@@ -340,6 +342,7 @@ pub fn section(ui: &mut egui::Ui, theme: &Theme, sequence: SequenceId, at: At<'_
     let mut follow = None;
     let mut steady = None;
     let mut beats = None;
+    let mut keep_recipe = false;
     let clicks = inspector::section(ui, theme, "Effects", &summary(shown), !shown.is_empty(), |ui| {
         let count = shown.0.len();
         for i in 0..count {
@@ -417,12 +420,24 @@ pub fn section(ui: &mut egui::Ui, theme: &Theme, sequence: SequenceId, at: At<'_
                 "None yet. Effects change this clip's picture, in the order listed. Drag one from the media drawer's Effects, or:",
             );
         }
-        ui.menu_button("Add effect", |ui| {
-            for kind in EffectKind::ALL {
-                if ui.button(kind.name()).clicked() {
-                    add = Some(kind);
-                    ui.close();
+        ui.horizontal(|ui| {
+            ui.menu_button("Add effect", |ui| {
+                for kind in EffectKind::ALL {
+                    if ui.button(kind.name()).clicked() {
+                        add = Some(kind);
+                        ui.close();
+                    }
                 }
+            });
+            if count > 0
+                && ui
+                    .button("Keep as a recipe")
+                    .on_hover_text(
+                        "Keep these effects together, to put on any picture in one step from the media drawer's Recipes",
+                    )
+                    .clicked()
+            {
+                keep_recipe = true;
             }
         });
     });
@@ -435,6 +450,7 @@ pub fn section(ui: &mut egui::Ui, theme: &Theme, sequence: SequenceId, at: At<'_
     asked.follow = follow;
     asked.steady = steady;
     asked.beats = beats;
+    asked.keep_recipe = keep_recipe;
     if clicks.reset {
         asked.commands.push(set(Effects::default()));
     } else if let Some(next) = clicked {

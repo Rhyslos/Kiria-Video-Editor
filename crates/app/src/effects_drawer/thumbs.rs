@@ -26,6 +26,8 @@ pub fn draw(p: &Painter, r: Rect, item: Item) {
         Item::Transition(kind) => transition(&p, r, kind),
         Item::Title(style) => title(&p, r, style),
         Item::Frame(frame) => webcam(&p, r, frame),
+        // Drawn by its first effect's picture where it is known.
+        Item::Recipe(_) => scene(&p, r, SKY, GROUND),
     }
     p.rect_stroke(
         r,
