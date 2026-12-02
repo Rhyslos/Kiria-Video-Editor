@@ -269,6 +269,13 @@ fn grade_where(light: vec3<f32>, at: vec2<f32>) -> f32 {
         let sl = it.limits[1];
         weight = by_hue * in_band(saturation, sl.x, sl.y, soft) * in_band(lightness, sl.z, sl.w, soft);
     }
+    return weight * mask_weight(at);
+}
+
+// How much a mask (limits rows 2 and 3) lets through at `at` (0 to 1 of
+// the picture): 1 everywhere without one.
+fn mask_weight(at: vec2<f32>) -> f32 {
+    var weight = 1.0;
     let shape = it.limits[3];
     if (shape.w > 0.5) {
         let place = it.limits[2];
@@ -1478,6 +1485,16 @@ fn warped(at: vec2<f32>) -> vec4<f32> {
     return textureSampleLevel(source, smooth_sampler, taken, 0.0);
 }
 
+// 60: the picture an effect made (source) mixed with the one before it
+// (other) by its mask, placed in shares of the picture as it came (spot:
+// where that is now, left, top, right and bottom).
+fn masked(at: vec2<f32>) -> vec4<f32> {
+    let after = textureSampleLevel(source, smooth_sampler, at, 0.0);
+    let before = textureSampleLevel(other, smooth_sampler, at, 0.0);
+    let local = (at - it.spot.xy) / max(it.spot.zw - it.spot.xy, vec2<f32>(0.00001));
+    return mix(before, after, mask_weight(local));
+}
+
 @fragment
 fn effect(in: Corner) -> @location(0) vec4<f32> {
     let kind = i32(round(it.kind_numbers.x));
@@ -1543,6 +1560,9 @@ fn effect(in: Corner) -> @location(0) vec4<f32> {
     }
     if kind == 59 {
         return warped(in.at);
+    }
+    if kind == 60 {
+        return masked(in.at);
     }
     if kind == 27 {
         return lensed(in.at);

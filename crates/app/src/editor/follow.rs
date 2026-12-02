@@ -1,5 +1,6 @@
-//! "Follow it from here" on a blur or pixelate box: the box's Left and Top
-//! keyframes from the playhead to the clip's end, found on a thread of its
+//! "Follow it from here" on a blur or pixelate box, or on any effect's
+//! mask: the box's Left and Top keyframes (or the mask's middle) from the
+//! playhead to the clip's end, found on a thread of its
 //! own (`engine::track`) while the page goes on. The status line says how
 //! far it is; the command bound to Escape stops it, keeping what it found.
 //! What it finds is one undo step on the effect. What it shares with
@@ -22,6 +23,8 @@ const FOLLOWING: Doing = Doing {
 pub struct FollowJob {
     target: Target,
     following: Following,
+    /// The effect's mask is followed, not its box.
+    mask: bool,
 }
 
 impl FollowJob {
@@ -32,8 +35,9 @@ impl FollowJob {
 }
 
 impl Editor {
-    /// Starts following the box of `effect` on `clip` from the playhead.
-    pub(super) fn start_follow(&mut self, clip: ClipId, effect: EffectId) -> diag::Result<()> {
+    /// Starts following the box of `effect` on `clip` (or its mask, with
+    /// `mask`) from the playhead.
+    pub(super) fn start_follow(&mut self, clip: ClipId, effect: EffectId, mask: bool) -> diag::Result<()> {
         let Some(document) = self.document.as_ref() else {
             return Ok(());
         };
@@ -41,11 +45,18 @@ impl Editor {
         let from = found
             .clip
             .source_at(self.playhead_on_frame().max(found.clip.start));
-        let numbers = found.effect.kind_at(from).numbers();
-        let Some(range) = found.effect.kind.spot_numbers() else {
-            return Ok(());
+        let area = if mask {
+            let Some(m) = found.effect.mask_at(from) else {
+                return Ok(());
+            };
+            [m.x - m.width / 2, m.y - m.height / 2, m.width, m.height].map(clip_job::share)
+        } else {
+            let numbers = found.effect.kind_at(from).numbers();
+            let Some(range) = found.effect.kind.spot_numbers() else {
+                return Ok(());
+            };
+            [0, 1, 2, 3].map(|i| clip_job::share(numbers[range.start + i]))
         };
-        let area = [0, 1, 2, 3].map(|i| clip_job::share(numbers[range.start + i]));
         let following = Following::start(Follow {
             path: found.media.path.clone(),
             stream: found.clip.stream,
@@ -58,6 +69,7 @@ impl Editor {
         self.following = Some(FollowJob {
             target: found.target,
             following,
+            mask,
         });
         self.status = clip_job::started(FOLLOWING, &self.shortcuts);
         Ok(())
@@ -110,6 +122,12 @@ impl Editor {
             return Ok(());
         }
         let target = job.target;
-        self.with_document(|d| clip_job::write_back(d, target, FOLLOWING, |e| e.following(places)))
+        match job.mask {
+            true => self
+                .with_document(|d| clip_job::write_back(d, target, FOLLOWING, |e| e.mask_following(places))),
+            false => {
+                self.with_document(|d| clip_job::write_back(d, target, FOLLOWING, |e| e.following(places)))
+            }
+        }
     }
 }

@@ -206,6 +206,15 @@ pub enum Effect {
     },
     /// Smudges on the lens, lit by the picture's bright parts, `amount` 0-1.
     Dirt { amount: f32 },
+    /// Where the next effect's masked stretch starts: the picture as it is
+    /// here is kept for [`Effect::MaskEnd`].
+    MaskStart,
+    /// The picture the passes since [`Effect::MaskStart`] made, mixed with
+    /// the one kept there by a mask: `mask` rows as a grade's limits take
+    /// them (its middle and size, then turn, feather, inverted and shape),
+    /// in shares of the picture as it came. Nothing when the picture
+    /// changed size in between.
+    MaskEnd { mask: [[f32; 4]; 2] },
     /// The picture pushed about: `style` 0 in waves, 1 in rings from `at`,
     /// 2 swirled round `at`, 3 bulging out from `at` (or pinched in, by a
     /// negative `amount`), 4 shimmering as over hot ground, 5 through
@@ -630,6 +639,10 @@ enum Pass {
     Dirt {
         amount: f32,
     },
+    Masked {
+        mask: [[f32; 4]; 2],
+        within: Spot,
+    },
     Warp {
         style: u32,
         amount: f32,
@@ -747,6 +760,7 @@ impl Pass {
             Pass::Warp {
                 style, amount, size, ..
             } => [59.0, style as f32, amount, size],
+            Pass::Masked { .. } => [60.0, 0.0, 0.0, 0.0],
             Pass::Callout {
                 shape, size, drawn, ..
             } => [56.0, shape as f32, size, drawn],
@@ -786,7 +800,8 @@ impl Pass {
             | Pass::Corners { within, .. }
             | Pass::Room { within }
             | Pass::Cover { within, .. }
-            | Pass::Letterbox { within, .. } => within.numbers(),
+            | Pass::Letterbox { within, .. }
+            | Pass::Masked { within, .. } => within.numbers(),
             Pass::Move { turn, shift, .. } => [turn, shift.0, shift.1, 0.0],
             Pass::Motion { back } => [back[3], back[4], back[5], 0.0],
             // Particles' time.
@@ -815,6 +830,7 @@ impl Pass {
     fn limits(self) -> [[f32; 4]; 4] {
         match self {
             Pass::Grade(numbers) => numbers.limits,
+            Pass::Masked { mask, .. } => [[0.0; 4], [0.0; 4], mask[0], mask[1]],
             // A gradient map's highlights colour.
             Pass::Gradient { highlights, .. } => [
                 [highlights[0], highlights[1], highlights[2], 0.0],
@@ -928,6 +944,9 @@ impl Effects {
         // made on each side, in pixels.
         let mut within = Spot::WHOLE;
         let mut room = (0u32, 0u32);
+        // The picture kept at a mask's start, while a masked effect runs.
+        let mut kept: Option<Frame> = None;
+        let mut holding = false;
         let mut pass = |encoder: &mut wgpu::CommandEncoder,
                         (from, with): (&Frame, Option<&Frame>),
                         size: (u32, u32),
@@ -973,12 +992,42 @@ impl Effects {
                         Pass::Room { within: whole_before },
                         0,
                     );
-                    done.push(std::mem::replace(&mut now, roomy));
+                    let old = std::mem::replace(&mut now, roomy);
+                    match holding && kept.is_none() {
+                        true => kept = Some(old),
+                        false => done.push(old),
+                    }
                     room = (room.0 + more.0, room.1 + more.1);
                 }
             }
             let size = now.size();
+            match *effect {
+                Effect::MaskStart => {
+                    done.extend(kept.take());
+                    holding = true;
+                    continue;
+                }
+                Effect::MaskEnd { mask } => {
+                    holding = false;
+                    if let Some(before) = kept.take() {
+                        if before.size() == size {
+                            let mixed = pass(
+                                encoder,
+                                (&now, Some(&before)),
+                                size,
+                                Pass::Masked { mask, within },
+                                0,
+                            );
+                            done.push(std::mem::replace(&mut now, mixed));
+                        }
+                        done.push(before);
+                    }
+                    continue;
+                }
+                _ => {}
+            }
             let next = match *effect {
+                Effect::MaskStart | Effect::MaskEnd { .. } => continue,
                 Effect::Vignette {
                     amount,
                     size: reach,
@@ -1334,8 +1383,13 @@ impl Effects {
                     seed,
                 ),
             };
-            done.push(std::mem::replace(&mut now, next));
+            let old = std::mem::replace(&mut now, next);
+            match holding && kept.is_none() {
+                true => kept = Some(old),
+                false => done.push(old),
+            }
         }
+        done.extend(kept);
         let grown = (
             room.0 as f32 / first.0.max(1) as f32,
             room.1 as f32 / first.1.max(1) as f32,

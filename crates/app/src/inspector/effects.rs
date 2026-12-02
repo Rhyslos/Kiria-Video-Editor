@@ -38,6 +38,8 @@ pub struct Asked {
     pub beats: Option<project::EffectId>,
     /// "Keep as a recipe": the effects shown, to be named and kept.
     pub keep_recipe: bool,
+    /// The effect whose mask is to follow what it covers from the playhead.
+    pub follow_mask: Option<project::EffectId>,
 }
 
 /// Where the playhead is, for the settings shown and the keyframe controls.
@@ -343,6 +345,7 @@ pub fn section(ui: &mut egui::Ui, theme: &Theme, sequence: SequenceId, at: At<'_
     let mut steady = None;
     let mut beats = None;
     let mut keep_recipe = false;
+    let mut follow_mask = None;
     let clicks = inspector::section(ui, theme, "Effects", &summary(shown), !shown.is_empty(), |ui| {
         let count = shown.0.len();
         for i in 0..count {
@@ -408,6 +411,7 @@ pub fn section(ui: &mut egui::Ui, theme: &Theme, sequence: SequenceId, at: At<'_
                     Row::Follow(id) => follow = Some(id),
                     Row::Steady(id) => steady = Some(id),
                     Row::Beats(id) => beats = Some(id),
+                    Row::FollowMask(id) => follow_mask = Some(id),
                     Row::Still => {}
                 }
             });
@@ -451,6 +455,7 @@ pub fn section(ui: &mut egui::Ui, theme: &Theme, sequence: SequenceId, at: At<'_
     asked.steady = steady;
     asked.beats = beats;
     asked.keep_recipe = keep_recipe;
+    asked.follow_mask = follow_mask;
     if clicks.reset {
         asked.commands.push(set(Effects::default()));
     } else if let Some(next) = clicked {
@@ -480,6 +485,9 @@ enum Row {
     Steady(project::EffectId),
     /// "Find the beats": this Beat pulse's beats are to be found.
     Beats(project::EffectId),
+    /// "Follow it from here" under a mask: its middle is to follow what it
+    /// covers.
+    FollowMask(project::EffectId),
 }
 
 /// The settings of one effect at the playhead, each with its keyframe
@@ -685,10 +693,168 @@ fn settings(ui: &mut egui::Ui, theme: &Theme, at: At<'_>, effect: &project::Effe
             result = Row::Seek(at.rate.frame_start(frame));
         }
     }
+    if let Row::Still = result
+        && project::Effect::can_be_masked(&effect.kind)
+    {
+        result = mask_settings(ui, theme, at, effect, &mut next, &mut touched);
+    }
     match result {
         Row::Still if touched.changed || touched.busy => Row::Moved(next, touched),
         other => other,
     }
+}
+
+/// One of a mask's sizes, to change.
+type MaskField = fn(&mut project::Mask) -> &mut i32;
+
+/// An effect's mask: none, an ellipse or a rectangle; then its middle
+/// (with keyframes, as a setting's), size and feather, whether it is the
+/// outside that changes, and following what it covers. Changes `next`
+/// and `touched` while a value is dragged; a click is a [`Row`] at once.
+fn mask_settings(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    at: At<'_>,
+    effect: &project::Effect,
+    next: &mut project::Effect,
+    touched: &mut Touched,
+) -> Row {
+    use project::{Effect, Mask, MaskShape};
+    let clip = at.clip;
+    let source = clip.source_at(at.playhead);
+    let near = clip.frame_in_file(at.playhead, at.rate);
+    let here = at.rate.frame_at(at.playhead);
+    let on_clip = clip.start <= at.playhead && at.playhead < clip.start + clip.duration;
+    let mut row = Row::Still;
+    ui.horizontal_wrapped(|ui| {
+        inspector::label_cell(ui, theme, "Mask", 86.0);
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let shapes = [
+            (None, "None", "Everywhere on the picture"),
+            (Some(MaskShape::Ellipse), "Ellipse", "Only inside an ellipse"),
+            (Some(MaskShape::Rectangle), "Rectangle", "Only inside a rectangle"),
+        ];
+        for (shape, name, tip) in shapes {
+            let current = effect.mask.map(|m| m.shape);
+            if ui
+                .selectable_label(current == shape, name)
+                .on_hover_text(tip)
+                .clicked()
+                && current != shape
+            {
+                let mut masked = effect.clone();
+                masked.mask = shape.map(|shape| Mask {
+                    shape,
+                    ..effect.mask.unwrap_or(Mask::MIDDLE)
+                });
+                if shape.is_none() {
+                    masked.keys.clear(Effect::MASK_X..Effect::MASK_Y + 1);
+                }
+                row = Row::Clicked(masked);
+            }
+        }
+    });
+    let (Some(mask), Row::Still) = (effect.mask_at(source), &row) else {
+        return row;
+    };
+    let percent = Show::Percent;
+    for (index, label) in [(Effect::MASK_X, "Mask across"), (Effect::MASK_Y, "Mask down")] {
+        let now = if index == Effect::MASK_X { mask.x } else { mask.y };
+        let keys = next.keys.of(index);
+        let frames: Vec<i64> = keys
+            .iter()
+            .map(|k| at.rate.frame_at(clip.timeline_at(k.at)))
+            .collect();
+        let key_here = keys.iter().find(|k| near.0 <= k.at && k.at < near.1);
+        let state = match (keys.is_empty(), key_here.is_some()) {
+            (true, _) => KeyState::Still,
+            (false, true) => KeyState::At,
+            (false, false) => KeyState::Between,
+        };
+        let before = frames.iter().rev().find(|f| **f < here).copied();
+        let after = frames.iter().find(|f| **f > here).copied();
+        let control = Keys {
+            state,
+            before: before.is_some(),
+            after: after.is_some(),
+            can: on_clip,
+            eases: &EASES,
+            ease: key_here.and_then(|k| Ease::ALL.iter().position(|e| *e == k.ease)),
+        };
+        let mut value = percent.shown(now);
+        let keyed = inspector::keyed_slider(ui, theme, label, &mut value, percent.number(ONE / 2), &control);
+        if keyed.touched.changed {
+            let value = percent.millionths(value);
+            if keys.is_empty() {
+                if let Some(m) = next.mask.as_mut() {
+                    match index == Effect::MASK_X {
+                        true => m.x = value,
+                        false => m.y = value,
+                    }
+                }
+            } else if on_clip {
+                next.keys.set(index, source, near, value);
+            }
+        }
+        *touched = touched.and(keyed.touched);
+        let clicks = keyed.clicks;
+        if clicks.toggle && on_clip {
+            let mut keyed = effect.clone();
+            match state {
+                KeyState::At => keyed.keys.remove(index, near),
+                _ => keyed.keys.set(index, source, near, now),
+            }
+            return Row::Clicked(keyed);
+        } else if let Some(ease) = clicks.ease.and_then(|i| Ease::ALL.get(i)) {
+            let mut eased = effect.clone();
+            eased.keys.set_ease(index, near, *ease);
+            return Row::Clicked(eased);
+        } else if let Some(frame) = match (clicks.previous, clicks.next) {
+            (true, _) => before,
+            (_, true) => after,
+            _ => None,
+        } {
+            return Row::Seek(at.rate.frame_start(frame));
+        }
+    }
+    let sizes: [(&str, MaskField); 3] = [
+        ("Mask width", |m| &mut m.width),
+        ("Mask height", |m| &mut m.height),
+        ("Feather", |m| &mut m.feather),
+    ];
+    for (label, field) in sizes {
+        let mut kept = mask;
+        let mut value = percent.shown(*field(&mut kept));
+        let moved = inspector::slider(ui, theme, label, &mut value, percent.number(ONE / 2));
+        if moved.changed
+            && let Some(m) = next.mask.as_mut()
+        {
+            *field(m) = percent.millionths(value);
+        }
+        *touched = touched.and(moved);
+    }
+    let mut outside = mask.invert;
+    if ui
+        .checkbox(&mut outside, "Outside it")
+        .on_hover_text("The effect changes the picture outside the shape instead")
+        .changed()
+    {
+        let mut flipped = effect.clone();
+        if let Some(m) = flipped.mask.as_mut() {
+            m.invert = outside;
+        }
+        return Row::Clicked(flipped);
+    }
+    if clip.is_file()
+        && on_clip
+        && ui
+            .button("Follow it from here")
+            .on_hover_text("Moves the mask with what it covers, from the playhead to the clip's end: keyframes on its middle")
+            .clicked()
+    {
+        return Row::FollowMask(effect.id);
+    }
+    Row::Still
 }
 
 /// The section's line while folded: the effects that are on, in order.

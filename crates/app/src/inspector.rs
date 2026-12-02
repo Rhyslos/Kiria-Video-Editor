@@ -120,6 +120,8 @@ pub struct Inspector {
     pub beats: Option<(ClipId, project::EffectId)>,
     /// "Keep as a recipe" under a picture's effects: the clip.
     pub keep_recipe: Option<ClipId>,
+    /// "Follow it from here" under an effect's mask: the clip and the effect.
+    pub follow_mask: Option<(ClipId, project::EffectId)>,
     /// "Black bars" in Crop: the clip whose bars to find and cut away.
     /// The page takes it and looks on a worker.
     pub find_bars: Option<ClipId>,
@@ -586,6 +588,9 @@ impl Inspector {
         }
         if asked.keep_recipe {
             self.keep_recipe = Some(clip.id);
+        }
+        if let Some(effect) = asked.follow_mask {
+            self.follow_mask = Some((clip.id, effect));
         }
         if let Some(effect) = asked.steady {
             self.steady = Some((clip.id, effect));

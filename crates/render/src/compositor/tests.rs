@@ -2300,3 +2300,68 @@ fn warps_push_the_picture_about_and_keep_its_edges() {
     // A swirl one way is not the swirl the other.
     assert_ne!(reds(&warp(2, 1.0, 0.0)), reds(&warp(2, -1.0, 0.0)));
 }
+
+#[test]
+fn a_masked_effect_changes_only_inside_its_mask() {
+    let Some(gpu) = gpu() else { return };
+    let size = (96, 54);
+    let dark = |_: u32, _: u32| 40;
+    let plain = with_effects(&gpu, Working::Linear, size, dark, &[]);
+    let inverted = with_effects(
+        &gpu,
+        Working::Linear,
+        size,
+        dark,
+        &[crate::Effect::Invert { amount: 1.0 }],
+    );
+    // A sharp rectangle over the left half.
+    let left_half = |invert: f32| crate::Effect::MaskEnd {
+        mask: [[0.25, 0.5, 0.5, 1.0], [0.0, 0.0001, invert, 2.0]],
+    };
+    let masked = |end| {
+        with_effects(
+            &gpu,
+            Working::Linear,
+            size,
+            dark,
+            &[
+                crate::Effect::MaskStart,
+                crate::Effect::Invert { amount: 1.0 },
+                end,
+            ],
+        )
+    };
+    let inside = masked(left_half(0.0));
+    assert!(near(
+        inside.at(10, 27),
+        inverted.at(10, 27)[..3].try_into().unwrap(),
+        2
+    ));
+    assert!(near(
+        inside.at(85, 27),
+        plain.at(85, 27)[..3].try_into().unwrap(),
+        2
+    ));
+    let outside = masked(left_half(1.0));
+    assert!(near(
+        outside.at(10, 27),
+        plain.at(10, 27)[..3].try_into().unwrap(),
+        2
+    ));
+    assert!(near(
+        outside.at(85, 27),
+        inverted.at(85, 27)[..3].try_into().unwrap(),
+        2
+    ));
+    // A mask's end without its start, or a start alone, changes nothing.
+    let alone = with_effects(&gpu, Working::Linear, size, dark, &[left_half(0.0)]);
+    assert_eq!(reds(&alone), reds(&plain));
+    let started = with_effects(
+        &gpu,
+        Working::Linear,
+        size,
+        dark,
+        &[crate::Effect::MaskStart, crate::Effect::Invert { amount: 1.0 }],
+    );
+    assert_eq!(reds(&started), reds(&inverted));
+}
