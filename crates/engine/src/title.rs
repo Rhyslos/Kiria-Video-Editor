@@ -43,6 +43,9 @@ struct Layout {
     /// The dark band or card behind it: left, top, right, bottom, and how
     /// dark it is (its alpha).
     backing: Option<([f32; 4], f32)>,
+    /// A bar, line or stripe of the title's colour: left, top, right,
+    /// bottom.
+    accent: Option<[f32; 4]>,
     /// What it covers: left, top, right, bottom.
     covers: [f32; 4],
 }
@@ -58,7 +61,7 @@ fn layout(title: &Title, frame: (u32, u32)) -> Option<Layout> {
     let font = font()?;
     let (w, h) = (frame.0.max(1) as f32, frame.1.max(1) as f32);
     let em = (title.size as f32 / 1_000_000.0) * h;
-    let lower_third = title.style == TitleStyle::LowerThird;
+    let lower_third = title.style.is_lower();
     // Each line's letter height and strength: under a lower third's name,
     // smaller and dimmer.
     let texts: Vec<&str> = title.text.lines().collect();
@@ -88,7 +91,11 @@ fn layout(title: &Title, frame: (u32, u32)) -> Option<Layout> {
     let block_width = widths.iter().copied().fold(0.0, f32::max);
     let block_height: f32 = sized.iter().map(|(_, em, _)| em * LINE_SPACING).sum();
     let (left, top) = match title.style {
-        TitleStyle::LowerThird => (0.06 * w, 0.86 * h - block_height),
+        TitleStyle::LowerThird | TitleStyle::LowerLine => (0.06 * w, 0.86 * h - block_height),
+        // Room for the bar on its left.
+        TitleStyle::LowerBar => (0.06 * w + 0.6 * em, 0.86 * h - block_height),
+        TitleStyle::LowerRight => (0.94 * w - block_width, 0.86 * h - block_height),
+        TitleStyle::Banner => (0.04 * w, 0.93 * h - block_height),
         TitleStyle::Centred | TitleStyle::EndCard => ((w - block_width) / 2.0, (h - block_height) / 2.0),
     };
     let mut lines = Vec::with_capacity(sized.len());
@@ -97,7 +104,8 @@ fn layout(title: &Title, frame: (u32, u32)) -> Option<Layout> {
         let scaled = font.as_scaled(PxScale::from(line_em));
         let gap = line_em * (LINE_SPACING - 1.0) / 2.0;
         let x = match title.style {
-            TitleStyle::LowerThird => left,
+            TitleStyle::LowerRight => left + block_width - width,
+            style if style.is_lower() => left,
             _ => (w - width) / 2.0,
         };
         lines.push(Line {
@@ -120,12 +128,32 @@ fn layout(title: &Title, frame: (u32, u32)) -> Option<Layout> {
     let backing = match (title.backing, title.style) {
         (false, _) => None,
         (true, TitleStyle::EndCard) => Some(([0.0, 0.0, w, h], 1.0)),
+        (true, TitleStyle::Banner) => Some(([0.0, padded[1], w, padded[3]], 0.75)),
         (true, _) => Some((padded, 0.6)),
     };
-    let covers = backing.map_or(padded, |(rect, _)| rect);
+    let first_em = lines.first().map_or(em, |l| l.em);
+    let accent = match title.style {
+        TitleStyle::LowerBar => Some([padded[0] - 0.3 * em, padded[1], padded[0], padded[3]]),
+        TitleStyle::LowerLine => {
+            let under = lines.first().map_or(block[3], |l| l.baseline + 0.2 * first_em);
+            Some([block[0], under, block[2], under + 0.08 * first_em])
+        }
+        TitleStyle::Banner => Some([0.0, padded[1] - 0.12 * em, w, padded[1]]),
+        _ => None,
+    };
+    let mut covers = backing.map_or(padded, |(rect, _)| rect);
+    if let Some(a) = accent {
+        covers = [
+            covers[0].min(a[0]),
+            covers[1].min(a[1]),
+            covers[2].max(a[2]),
+            covers[3].max(a[3]),
+        ];
+    }
     Some(Layout {
         lines,
         backing,
+        accent,
         covers,
     })
 }
@@ -226,7 +254,13 @@ pub fn draw(layer: &TitleLayer, size: (u32, u32)) -> media::Frame {
         let [l, t, r, b] = rect;
         ((to_x(l), to_y(t), to_x(r), to_y(b)), alpha)
     });
-    let text = layer.title.colour.map(f32::from);
+    let accent = laid
+        .accent
+        .map(|[l, t, r, b]| (to_x(l), to_y(t), to_x(r), to_y(b)));
+    let (text, accent_colour) = match layer.title.style.has_accent() {
+        true => ([255.0f32; 3], layer.title.colour.map(f32::from)),
+        false => (layer.title.colour.map(f32::from), [0.0; 3]),
+    };
     let dark = [16.0f32, 16.0, 18.0];
     for row in 0..rows {
         for col in 0..cols {
@@ -237,13 +271,25 @@ pub fn draw(layer: &TitleLayer, size: (u32, u32)) -> media::Frame {
                 let down = ((row as f32 + 1.0).min(b) - (row as f32).max(t)).clamp(0.0, 1.0);
                 across * down * alpha
             });
+            let bar = accent.map_or(0.0, |(l, t, r, b)| {
+                let across = ((col as f32 + 1.0).min(r) - (col as f32).max(l)).clamp(0.0, 1.0);
+                let down = ((row as f32 + 1.0).min(b) - (row as f32).max(t)).clamp(0.0, 1.0);
+                across * down
+            });
+            // The accent over the band, the letters over both.
+            let under = bar + behind * (1.0 - bar);
             let letters = cover[i].clamp(0.0, 1.0);
-            let alpha = letters + behind * (1.0 - letters);
+            let alpha = letters + under * (1.0 - letters);
             let mut rgb = [0u8; 3];
             for k in 0..3 {
                 let lit = text[k] * bright[i].clamp(0.0001, 1.0);
+                let ground = if under > 0.0 {
+                    (accent_colour[k] * bar + dark[k] * behind * (1.0 - bar)) / under
+                } else {
+                    0.0
+                };
                 let value = if alpha > 0.0 {
-                    (lit * letters + dark[k] * behind * (1.0 - letters)) / alpha
+                    (lit * letters + ground * under * (1.0 - letters)) / alpha
                 } else {
                     // See-through: the letters' colour, so edges blend clean.
                     text[k]
@@ -336,6 +382,40 @@ mod tests {
         assert_eq!(alpha_at(&frame, 0, 0), 0, "the corner is clear");
         // White letters, and white where it is clear so edges stay clean.
         assert!(frame.rgba.chunks(4).all(|p| p[..3] == [255, 255, 255]));
+    }
+
+    #[test]
+    fn accent_styles_draw_their_colour_and_the_words_white() {
+        for style in [TitleStyle::LowerBar, TitleStyle::LowerLine, TitleStyle::Banner] {
+            let title = Title::new(style);
+            let region = bounds(&title, HD).expect("covers");
+            let layer = TitleLayer {
+                title: title.clone(),
+                frame: HD,
+                region,
+            };
+            let frame = draw(
+                &layer,
+                ((region.width * 1920.0) as u32, (region.height * 1080.0) as u32),
+            );
+            let orange = frame
+                .rgba
+                .chunks(4)
+                .filter(|p| p[..3] == [255, 170, 0] && p[3] == 255)
+                .count();
+            assert!(orange > 50, "{style:?}: {orange} pixels of its colour");
+            let white = frame
+                .rgba
+                .chunks(4)
+                .filter(|p| p[..3] == [255, 255, 255] && p[3] == 255)
+                .count();
+            assert!(white > 200, "{style:?}: white letters, {white}");
+        }
+        // A banner reaches across the whole frame; a right lower third sits right.
+        let banner = bounds(&Title::new(TitleStyle::Banner), HD).expect("covers");
+        assert!(banner.left < 0.001 && banner.width > 0.999);
+        let right = bounds(&Title::new(TitleStyle::LowerRight), HD).expect("covers");
+        assert!(right.left > 0.5, "{right:?}");
     }
 
     #[test]

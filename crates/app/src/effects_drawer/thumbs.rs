@@ -1058,6 +1058,58 @@ fn title(p: &Painter, r: Rect, style: TitleStyle) {
             bar(Rect::from_min_max(at(r, 0.1, 0.67), at(r, 0.45, 0.75)));
             bar(Rect::from_min_max(at(r, 0.1, 0.79), at(r, 0.35, 0.84)));
         }
+        TitleStyle::LowerBar | TitleStyle::LowerLine | TitleStyle::LowerRight => {
+            scene(p, r, SKY, GROUND);
+            let orange = Color32::from_rgb(255, 170, 0);
+            let (from, to) = if style == TitleStyle::LowerRight {
+                (0.4, 0.94)
+            } else {
+                (0.06, 0.6)
+            };
+            if style != TitleStyle::LowerLine {
+                p.rect_filled(
+                    Rect::from_min_max(at(r, from, 0.62), at(r, to, 0.9)),
+                    2.0,
+                    Color32::from_black_alpha(150),
+                );
+            }
+            if style == TitleStyle::LowerBar {
+                p.rect_filled(
+                    Rect::from_min_max(at(r, 0.03, 0.62), at(r, 0.06, 0.9)),
+                    0.0,
+                    orange,
+                );
+            }
+            bar(Rect::from_min_max(
+                at(r, from + 0.04, 0.67),
+                at(r, from + 0.39, 0.75),
+            ));
+            if style == TitleStyle::LowerLine {
+                p.rect_filled(
+                    Rect::from_min_max(at(r, from + 0.04, 0.77), at(r, from + 0.39, 0.79)),
+                    0.0,
+                    orange,
+                );
+            }
+            bar(Rect::from_min_max(
+                at(r, from + 0.04, 0.81),
+                at(r, from + 0.29, 0.86),
+            ));
+        }
+        TitleStyle::Banner => {
+            scene(p, r, SKY, GROUND);
+            p.rect_filled(
+                Rect::from_min_max(at(r, 0.0, 0.72), at(r, 1.0, 0.95)),
+                0.0,
+                Color32::from_black_alpha(180),
+            );
+            p.rect_filled(
+                Rect::from_min_max(at(r, 0.0, 0.69), at(r, 1.0, 0.72)),
+                0.0,
+                Color32::from_rgb(255, 170, 0),
+            );
+            bar(Rect::from_min_max(at(r, 0.04, 0.76), at(r, 0.7, 0.84)));
+        }
         TitleStyle::Centred => {
             scene(p, r, SKY, GROUND);
             bar(Rect::from_center_size(
