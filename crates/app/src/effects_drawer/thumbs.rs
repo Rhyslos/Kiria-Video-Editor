@@ -355,6 +355,71 @@ fn effect(p: &Painter, r: Rect, kind: EffectKind) {
                 Color32::from_rgb(240, 196, 92),
             );
         }
+        EffectKind::Snow(_)
+        | EffectKind::Rain(_)
+        | EffectKind::Confetti(_)
+        | EffectKind::Sparks(_)
+        | EffectKind::Embers(_)
+        | EffectKind::Dust(_) => {
+            let sky = match kind {
+                EffectKind::Sparks(_) | EffectKind::Embers(_) => Color32::from_rgb(30, 20, 30),
+                _ => Color32::from_rgb(60, 80, 110),
+            };
+            p.rect_filled(r, 0.0, sky);
+            for i in 0..18 {
+                let x = (i * 37 % 100) as f32 / 100.0;
+                let y = (i * 61 % 100) as f32 / 100.0;
+                let c = at(r, x, y);
+                match kind {
+                    EffectKind::Rain(_) => {
+                        p.line_segment(
+                            [c, c + vec2(-1.0, 6.0)],
+                            Stroke::new(1.0, Color32::from_rgb(170, 190, 220)),
+                        );
+                    }
+                    EffectKind::Confetti(_) => {
+                        let colours = [
+                            Color32::from_rgb(255, 40, 50),
+                            Color32::from_rgb(255, 200, 0),
+                            Color32::from_rgb(30, 150, 255),
+                            Color32::from_rgb(60, 220, 80),
+                        ];
+                        p.rect_filled(Rect::from_center_size(c, vec2(3.0, 2.0)), 0.0, colours[i % 4]);
+                    }
+                    EffectKind::Sparks(_) => {
+                        p.circle_filled(c, 1.0, Color32::from_rgb(255, 220, 120));
+                    }
+                    EffectKind::Embers(_) => {
+                        p.circle_filled(c, 1.6, Color32::from_rgb(255, 120, 30));
+                    }
+                    EffectKind::Dust(_) => {
+                        p.circle_filled(c, 0.8, Color32::from_white_alpha(120));
+                    }
+                    _ => {
+                        p.circle_filled(c, 1.6, Color32::WHITE);
+                    }
+                }
+            }
+        }
+        EffectKind::Dirt(_) => {
+            scene(p, r, SKY, GROUND);
+            for (x, y, s) in [(0.25, 0.3, 0.2), (0.7, 0.6, 0.25), (0.55, 0.25, 0.12)] {
+                p.circle_filled(at(r, x, y), r.height() * s, Color32::from_white_alpha(50));
+            }
+        }
+        EffectKind::Rays(_) => {
+            p.rect_filled(r, 0.0, Color32::from_rgb(40, 60, 50));
+            let sun = at(r, 0.5, 0.15);
+            for i in 0..7 {
+                let x = 0.1 + i as f32 * 0.13;
+                p.add(egui::Shape::convex_polygon(
+                    vec![sun, at(r, x, 1.0), at(r, x + 0.05, 1.0)],
+                    Color32::from_rgba_unmultiplied(255, 240, 200, 50),
+                    Stroke::NONE,
+                ));
+            }
+            p.circle_filled(sun, r.height() * 0.1, Color32::from_rgb(255, 245, 210));
+        }
         EffectKind::Cartoon(_) => {
             p.rect_filled(r, 0.0, Color32::from_rgb(110, 190, 240));
             p.rect_filled(

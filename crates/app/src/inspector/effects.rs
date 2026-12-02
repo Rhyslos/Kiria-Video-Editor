@@ -204,6 +204,18 @@ fn knobs(kind: &EffectKind) -> &'static [(&'static str, Show)] {
             ("", Show::ColourPart),
         ],
         EffectKind::Pop(_) => &[("Amount", Percent), ("Colour kept", Degrees), ("Range", Percent)],
+        EffectKind::Snow(_)
+        | EffectKind::Rain(_)
+        | EffectKind::Confetti(_)
+        | EffectKind::Sparks(_)
+        | EffectKind::Embers(_)
+        | EffectKind::Dust(_) => &[("How many", Percent), ("Speed", Percent)],
+        EffectKind::Dirt(_) => &[("Amount", Percent)],
+        EffectKind::Rays(_) => &[
+            ("Amount", Percent),
+            ("Light across", Percent),
+            ("Light down", Percent),
+        ],
     }
 }
 

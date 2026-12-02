@@ -878,6 +878,152 @@ fn turned(at: vec2<f32>) -> vec4<f32> {
     return stored(c.rgb * darker, c.a);
 }
 
+// Two numbers 0-1 from a cell of a grid and a seed.
+fn hash2(cell: vec2<f32>, seed: u32) -> vec2<f32> {
+    let n = u32(i32(cell.x) + 4096) * 73856093u ^ u32(i32(cell.y) + 4096) * 19349663u ^ seed * 83492791u;
+    return vec2<f32>(hash(n), hash(n ^ 0x9e3779b9u));
+}
+
+// 53: particles drifting over the picture, `style` (y): 0 snow, 1 rain,
+// 2 confetti, 3 sparks, 4 embers, 5 dust; `amount` (z) of the cells of
+// three grids (the nearer, the larger and faster) hold one, moving at
+// `speed` (w), `time` (spot.x) seconds in. Measured in picture heights, so
+// the same at any size.
+fn particles(p: vec4<f32>, at: vec2<f32>) -> vec3<f32> {
+    let style = i32(round(it.kind_numbers.y));
+    let amount = clamp(it.kind_numbers.z, 0.0, 1.0);
+    let speed = 0.2 + 1.8 * clamp(it.kind_numbers.w, 0.0, 1.0);
+    let t = it.spot.x;
+    let size = it.linear_size_seed.yz;
+    let pos = vec2<f32>(at.x * size.x / size.y, at.y);
+    var rgb = p.rgb;
+    for (var layer = 0; layer < 3; layer++) {
+        let near = f32(layer);
+        let cell_size = 0.06 + 0.04 * near;
+        var way = vec2<f32>(0.0, 1.0);
+        var pace = 0.12 + 0.08 * near;
+        if style == 1 {
+            way = vec2<f32>(-0.15, 1.0);
+            pace = 1.2 + 0.4 * near;
+        } else if style == 3 {
+            way = vec2<f32>(0.1, -1.0);
+            pace = 0.35 + 0.15 * near;
+        } else if style == 4 {
+            way = vec2<f32>(0.05, -1.0);
+            pace = 0.08 + 0.04 * near;
+        } else if style == 5 {
+            way = vec2<f32>(0.6, 0.2);
+            pace = 0.02 + 0.01 * near;
+        }
+        let moved = pos - way * t * pace * speed;
+        let cell = floor(moved / cell_size);
+        let local = fract(moved / cell_size);
+        let seed = u32(layer * 17 + style * 101 + 7);
+        let pick = hash2(cell, seed);
+        if pick.x > amount {
+            continue;
+        }
+        var centre = hash2(cell, seed + 3u) * 0.6 + vec2<f32>(0.2);
+        // Snow and confetti sway as they fall.
+        if style == 0 || style == 2 {
+            centre.x += 0.2 * sin(t * 1.5 + pick.y * 6.2831853);
+        }
+        var d = (local - centre) * cell_size;
+        var colour = vec3<f32>(1.0);
+        var radius = 0.004 + 0.003 * near;
+        var add = false;
+        var shown = 1.0;
+        if style == 1 {
+            d.y *= 0.12;
+            radius = 0.0015 + 0.0008 * near;
+            colour = vec3<f32>(0.6, 0.7, 0.85);
+            shown = 0.5;
+        } else if style == 2 {
+            let turn = t * (2.0 + 3.0 * pick.y) + pick.y * 6.2831853;
+            let r = vec2<f32>(cos(turn) * d.x - sin(turn) * d.y, sin(turn) * d.x + cos(turn) * d.y);
+            d = vec2<f32>(r.x, r.y * 2.5);
+            let palette = array<vec3<f32>, 5>(
+                vec3<f32>(1.0, 0.15, 0.2),
+                vec3<f32>(1.0, 0.8, 0.0),
+                vec3<f32>(0.1, 0.6, 1.0),
+                vec3<f32>(0.2, 0.85, 0.3),
+                vec3<f32>(0.9, 0.3, 1.0),
+            );
+            colour = palette[u32(pick.y * 5.0) % 5u];
+            radius = 0.006 + 0.003 * near;
+            // Square corners: the larger of the two.
+            d = vec2<f32>(max(abs(d.x), abs(d.y)), 0.0);
+        } else if style == 3 {
+            colour = vec3<f32>(8.0, 4.0, 1.0);
+            radius = 0.003 + 0.0015 * near;
+            add = true;
+            shown = 0.5 + 0.5 * sin(t * 20.0 + pick.y * 40.0);
+        } else if style == 4 {
+            colour = vec3<f32>(3.0, 0.9, 0.15);
+            radius = 0.003 + 0.002 * near;
+            add = true;
+            shown = 0.6 + 0.4 * sin(t * 6.0 + pick.y * 30.0);
+        } else if style == 5 {
+            colour = vec3<f32>(1.0, 0.95, 0.85);
+            radius = 0.0012 + 0.0008 * near;
+            shown = 0.35;
+        }
+        let soft = 1.0 - smoothstep(radius * 0.5, radius, length(d));
+        let a = soft * shown;
+        if add {
+            rgb += colour * a;
+        } else {
+            rgb = mix(rgb, colour, a);
+        }
+    }
+    return rgb;
+}
+
+// 54: smudges on the lens, lit by the picture's light around them: a few
+// soft blobs and streaks at places of their own, brighter where the
+// picture near them is bright, `amount` (y) strong.
+fn dirty(p: vec4<f32>, at: vec2<f32>) -> vec3<f32> {
+    let amount = clamp(it.kind_numbers.y, 0.0, 1.0);
+    let size = it.linear_size_seed.yz;
+    let pos = vec2<f32>(at.x * size.x / size.y, at.y);
+    var smudge = 0.0;
+    for (var i = 0u; i < 14u; i++) {
+        let c = hash2(vec2<f32>(f32(i), 3.0), 41u) * vec2<f32>(size.x / size.y, 1.0);
+        let r = 0.05 + 0.15 * hash(i * 7919u + 3u);
+        let stretch = vec2<f32>(1.0, 0.5 + hash(i * 104729u + 5u));
+        let d = length((pos - c) * stretch) / r;
+        smudge += (1.0 - smoothstep(0.3, 1.0, d)) * (0.3 + 0.7 * hash(i * 31u + 1u));
+    }
+    smudge = clamp(smudge, 0.0, 1.0);
+    // The light around: the picture at eight places nearby, far apart.
+    var light = vec3<f32>(0.0);
+    for (var k = 0; k < 8; k++) {
+        let a = f32(k) * 0.7853982;
+        let near = clamp(at + vec2<f32>(cos(a), sin(a)) * 0.12, vec2<f32>(0.0), vec2<f32>(1.0));
+        light += light_of(textureSampleLevel(source, smooth_sampler, near, 0.0)).rgb;
+    }
+    light /= 8.0;
+    return p.rgb + smudge * light * amount * 1.5;
+}
+
+// 55: rays of light streaming from the bright parts of the picture away
+// from `at` (zw): the picture's light above a threshold gathered along the
+// line towards it, fading, added by `amount` (y).
+fn rays(p: vec4<f32>, at: vec2<f32>) -> vec3<f32> {
+    let amount = clamp(it.kind_numbers.y, 0.0, 1.0);
+    let towards = it.kind_numbers.zw - at;
+    var sum = vec3<f32>(0.0);
+    var weight = 1.0;
+    for (var i = 0; i < 32; i++) {
+        let taken = at + towards * (f32(i) / 32.0) * 0.8;
+        let c = light_of(textureSampleLevel(source, smooth_sampler, taken, 0.0)).rgb;
+        let bright = max(c - vec3<f32>(0.5), vec3<f32>(0.0));
+        sum += bright * weight;
+        weight *= 0.95;
+    }
+    return p.rgb + sum / 8.0 * amount * vec3<f32>(1.0, 0.92, 0.8);
+}
+
 // A five-pointed star `r` from its middle to its points, its inner corners
 // `inner` of the way: the distance to its edge, below none inside.
 fn star(p_in: vec2<f32>, r: f32, inner: f32) -> f32 {
@@ -1234,6 +1380,9 @@ fn effect(in: Corner) -> @location(0) vec4<f32> {
         case 48: { rgb = heat(p, in.at); }
         case 49: { rgb = gradient_map(p); }
         case 50: { rgb = popped(p); }
+        case 53: { rgb = particles(p, in.at); }
+        case 54: { rgb = dirty(p, in.at); }
+        case 55: { rgb = rays(p, in.at); }
         case 39: { rgb = mix(p.rgb, it.paint.rgb, clamp(it.kind_numbers.y, 0.0, 1.0)); }
         default: {}
     }

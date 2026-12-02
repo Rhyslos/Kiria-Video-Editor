@@ -249,6 +249,9 @@ fn rich_project() -> Project {
     // A cartoon, neon edges, thermal, night vision, a gradient map and a
     // colour pop (format 55).
     let effects = (42..48).fold(effects, |e, i| e.with_added(project::EffectKind::ALL[i]).0);
+    // Snow, rain, confetti, sparks, embers, dust, lens dirt and light
+    // rays (format 60).
+    let effects = (48..56).fold(effects, |e, i| e.with_added(project::EffectKind::ALL[i]).0);
     // Graded on the Color page: warmer and a stop down, its shadows
     // lifted a little towards blue (format 28).
     let mut grade = project::Grade::default();
@@ -1445,6 +1448,31 @@ fn the_current_sample_has_the_stylise_and_colour_looks() {
 }
 
 #[test]
+fn the_current_sample_has_particles_and_light() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    let names = effect_names(&project);
+    for name in [
+        "Snow",
+        "Rain",
+        "Confetti",
+        "Sparks",
+        "Embers",
+        "Dust",
+        "Lens dirt",
+        "Light rays",
+    ] {
+        assert!(names.contains(&name), "{name}");
+    }
+}
+
+#[test]
+fn version_59_sample_has_no_particles() {
+    let project = file::load(&sample_path(59)).expect("the version 59 sample opens");
+    let names = effect_names(&project);
+    assert!(names.contains(&"Cartoon") && !names.contains(&"Snow"));
+}
+
+#[test]
 fn version_54_sample_has_no_cartoon() {
     let project = file::load(&sample_path(54)).expect("the version 54 sample opens");
     let names = effect_names(&project);
@@ -1634,8 +1662,8 @@ fn the_current_sample_has_a_picture_mixed_as_light() {
 fn the_current_sample_has_effects_one_switched_off() {
     let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
     let clip = &project.active().expect("a timeline").video_tracks[0].clips[0];
-    assert_eq!(clip.effects.iter().count(), 47);
-    assert_eq!(clip.effects.applied().count(), 45);
+    assert_eq!(clip.effects.iter().count(), 55);
+    assert_eq!(clip.effects.applied().count(), 53);
     assert!(clip.effects.check().is_ok());
 }
 

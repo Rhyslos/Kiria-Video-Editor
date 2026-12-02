@@ -94,8 +94,9 @@ impl Item {
 pub const RECENT: usize = 5;
 
 /// The groups, in the order shown.
-const GROUPS: [&str; 8] = [
+const GROUPS: [&str; 9] = [
     "Gaming",
+    "Overlays",
     "Motion",
     "Frame",
     "Keying",
@@ -181,6 +182,14 @@ fn about(kind: &EffectKind) -> (&'static str, &'static str) {
         ),
         EffectKind::Gradient(_) => ("Colour", "Its brightness in three colours of your choice"),
         EffectKind::Pop(_) => ("Colour", "Grey but for one colour, which stays"),
+        EffectKind::Snow(_) => ("Overlays", "Snow drifting down, swaying"),
+        EffectKind::Rain(_) => ("Overlays", "Rain streaking down"),
+        EffectKind::Confetti(_) => ("Overlays", "Coloured confetti tumbling down"),
+        EffectKind::Sparks(_) => ("Overlays", "Bright sparks flying up"),
+        EffectKind::Embers(_) => ("Overlays", "Glowing embers rising slowly"),
+        EffectKind::Dust(_) => ("Overlays", "Fine dust floating in the air"),
+        EffectKind::Dirt(_) => ("Overlays", "Smudges on the lens, lit by the picture's light"),
+        EffectKind::Rays(_) => ("Overlays", "Rays of light streaming from a bright point"),
         EffectKind::Smear(_) => ("Blur and censor", "Smeared one way, as something moving fast"),
         EffectKind::Radial(_) => ("Blur and censor", "Smeared towards a point, as zooming in fast"),
     }

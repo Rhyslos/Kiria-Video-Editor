@@ -868,6 +868,31 @@ fn effect_passes(clip: &Clip, at: Time) -> Vec<render::Effect> {
                 hue: fraction(p.hue),
                 width: 0.25 * fraction(p.width),
             },
+            project::EffectKind::Snow(p)
+            | project::EffectKind::Rain(p)
+            | project::EffectKind::Confetti(p)
+            | project::EffectKind::Sparks(p)
+            | project::EffectKind::Embers(p)
+            | project::EffectKind::Dust(p) => render::Effect::Particles {
+                style: match kind {
+                    project::EffectKind::Snow(_) => 0,
+                    project::EffectKind::Rain(_) => 1,
+                    project::EffectKind::Confetti(_) => 2,
+                    project::EffectKind::Sparks(_) => 3,
+                    project::EffectKind::Embers(_) => 4,
+                    _ => 5,
+                },
+                amount: fraction(p.amount),
+                speed: fraction(p.speed),
+                time: since as f32,
+            },
+            project::EffectKind::Dirt(a) => render::Effect::Dirt {
+                amount: fraction(a.amount),
+            },
+            project::EffectKind::Rays(r) => render::Effect::Rays {
+                amount: fraction(r.amount),
+                at: (fraction(r.x), fraction(r.y)),
+            },
             project::EffectKind::Pulse(p) => render::Effect::Move {
                 scale: 1.0 + 0.25 * fraction(p.zoom) * fraction(p.beat),
                 fixed: (0.5, 0.5),

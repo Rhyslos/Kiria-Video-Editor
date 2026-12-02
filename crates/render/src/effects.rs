@@ -195,6 +195,20 @@ pub enum Effect {
     /// Stretched `x` times across and `y` times down about its middle;
     /// what it leaves is see-through.
     Squash { x: f32, y: f32 },
+    /// Particles over the picture: `style` 0 snow, 1 rain, 2 confetti,
+    /// 3 sparks, 4 embers, 5 dust; as many as `amount` (0-1), moving at
+    /// `speed` (0-1), `time` seconds into the clip.
+    Particles {
+        style: u32,
+        amount: f32,
+        speed: f32,
+        time: f32,
+    },
+    /// Smudges on the lens, lit by the picture's bright parts, `amount` 0-1.
+    Dirt { amount: f32 },
+    /// Light rays streaming from the bright parts of the picture away
+    /// from `at` (0-1), `amount` 0-1.
+    Rays { amount: f32, at: (f32, f32) },
     /// Washed with `colour` (light) by `amount` 0-1: a flash.
     Wash { amount: f32, colour: [f32; 3] },
     /// As a tape being rewound, `amount` 0-1: lines jittering sideways, a
@@ -552,6 +566,19 @@ enum Pass {
         pivot: f32,
         shade: f32,
     },
+    Particles {
+        style: u32,
+        amount: f32,
+        speed: f32,
+        time: f32,
+    },
+    Dirt {
+        amount: f32,
+    },
+    Rays {
+        amount: f32,
+        at: (f32, f32),
+    },
     Squash {
         x: f32,
         y: f32,
@@ -650,6 +677,11 @@ impl Pass {
             Pass::Cartoon { amount, ink } => [46.0, amount, ink, 0.0],
             Pass::Turn { angle, pivot, shade } => [51.0, angle, pivot, shade],
             Pass::Squash { x, y } => [52.0, x, y, 0.0],
+            Pass::Particles {
+                style, amount, speed, ..
+            } => [53.0, style as f32, amount, speed],
+            Pass::Dirt { amount } => [54.0, amount, 0.0, 0.0],
+            Pass::Rays { amount, at } => [55.0, amount, at.0, at.1],
             Pass::Neon { amount, width } => [47.0, amount, width, 0.0],
             Pass::Heat { amount, night } => [48.0, amount, if night { 1.0 } else { 0.0 }, 0.0],
             Pass::Gradient { amount, .. } => [49.0, amount, 0.0, 0.0],
@@ -683,6 +715,8 @@ impl Pass {
             | Pass::Letterbox { within, .. } => within.numbers(),
             Pass::Move { turn, shift, .. } => [turn, shift.0, shift.1, 0.0],
             Pass::Motion { back } => [back[3], back[4], back[5], 0.0],
+            // Particles' time.
+            Pass::Particles { time, .. } => [time, 0.0, 0.0, 0.0],
             // A duotone's second colour.
             Pass::Duotone { highlights, .. } => [highlights[0], highlights[1], highlights[2], 0.0],
             // A gradient map's middle colour.
@@ -1104,6 +1138,24 @@ impl Effects {
                     pass(encoder, (&now, None), size, Pass::Turn { angle, pivot, shade }, 0)
                 }
                 Effect::Squash { x, y } => pass(encoder, (&now, None), size, Pass::Squash { x, y }, 0),
+                Effect::Particles {
+                    style,
+                    amount,
+                    speed,
+                    time,
+                } => {
+                    let falling = Pass::Particles {
+                        style,
+                        amount,
+                        speed,
+                        time,
+                    };
+                    pass(encoder, (&now, None), size, falling, 0)
+                }
+                Effect::Dirt { amount } => pass(encoder, (&now, None), size, Pass::Dirt { amount }, 0),
+                Effect::Rays { amount, at } => {
+                    pass(encoder, (&now, None), size, Pass::Rays { amount, at }, 0)
+                }
                 Effect::Cartoon { amount, ink } => {
                     pass(encoder, (&now, None), size, Pass::Cartoon { amount, ink }, 0)
                 }

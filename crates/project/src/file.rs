@@ -28,7 +28,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 /// The format this build writes.
-pub const FORMAT_VERSION: u32 = 59;
+pub const FORMAT_VERSION: u32 = 60;
 
 /// Turns the text of a version `n` file into the text of a version `n + 1` file.
 pub type Migration = fn(&str) -> diag::Result<String>;
@@ -42,6 +42,7 @@ pub const MIGRATIONS: &[Migration] = &[
     v35_to_v36, v36_to_v37, v37_to_v38, v38_to_v39, v39_to_v40, v40_to_v41, v41_to_v42, v42_to_v43,
     v43_to_v44, v44_to_v45, v45_to_v46, v46_to_v47, v47_to_v48, v48_to_v49, v49_to_v50, v50_to_v51,
     v51_to_v52, v52_to_v53, v53_to_v54, v54_to_v55, v55_to_v56, v56_to_v57, v57_to_v58, v58_to_v59,
+    v59_to_v60,
 ];
 
 /// Format 2 adds `info` (the file's streams) to each media entry. The field
@@ -414,6 +415,13 @@ fn v57_to_v58(text: &str) -> diag::Result<String> {
 /// Older files use none.
 fn v58_to_v59(text: &str) -> diag::Result<String> {
     set_format_version(text, 58, 59)
+}
+
+/// Format 60 adds eight picture effects: snow, rain, confetti, sparks,
+/// embers and dust (`Particles`), lens dirt and light rays (`Rays`). Older
+/// files have none.
+fn v59_to_v60(text: &str) -> diag::Result<String> {
+    set_format_version(text, 59, 60)
 }
 
 /// Rewrites the `format_version` number at the top of the file.
