@@ -13,6 +13,7 @@
 //! - [`character`]: distortion (drive, radio, phone).
 //! - [`space`]: echo and reverb.
 //! - [`pitch`]: pitch shift.
+//! - [`voice`]: a clip's voice (telephone, radio, megaphone, under water, robot) and bitcrusher.
 
 pub mod bands;
 pub mod biquad;
@@ -27,6 +28,7 @@ pub mod lines;
 pub mod loudness;
 pub mod pitch;
 pub mod space;
+pub mod voice;
 
 /// 20 / ln(10): decibels from a natural logarithm.
 const DB_PER_NEPER: f32 = 8.685_889;

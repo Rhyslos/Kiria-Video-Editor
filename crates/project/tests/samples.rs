@@ -456,6 +456,9 @@ fn rich_project() -> Project {
         second.fx.eq.bands[0].gain_mdb = -4_000;
         // And keeps its pitch when played faster (format 48).
         second.fx.keep_pitch = true;
+        // And comes through a radio, crushed a little (format 56).
+        second.fx.voice = project::clip_fx::VoiceStyle::Radio;
+        second.fx.crush = project::clip_fx::Crush::Light;
     }
     short.audio_tracks.push_back(short_sound);
     let (nested_id, nested_clip, adjustment) = (short.id, p.allocate_id(), p.allocate_id());
@@ -1441,6 +1444,34 @@ fn version_48_sample_has_only_the_first_three_eases() {
         e,
         project::Ease::Linear | project::Ease::Hold | project::Ease::Smooth
     )));
+}
+
+#[test]
+fn the_current_sample_has_a_clip_through_a_radio() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    let radio = project
+        .sequences
+        .iter()
+        .flat_map(|s| s.audio_tracks.iter())
+        .flat_map(|t| t.clips.iter())
+        .any(|c| {
+            c.fx.voice == project::clip_fx::VoiceStyle::Radio && c.fx.crush == project::clip_fx::Crush::Light
+        });
+    assert!(radio);
+}
+
+#[test]
+fn version_55_sample_has_no_voices() {
+    let project = file::load(&sample_path(55)).expect("the version 55 sample opens");
+    let any = project
+        .sequences
+        .iter()
+        .flat_map(|s| s.audio_tracks.iter())
+        .flat_map(|t| t.clips.iter())
+        .any(|c| {
+            c.fx.voice != project::clip_fx::VoiceStyle::Off || c.fx.crush != project::clip_fx::Crush::Off
+        });
+    assert!(!any);
 }
 
 #[test]

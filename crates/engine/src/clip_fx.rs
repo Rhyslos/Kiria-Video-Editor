@@ -1,6 +1,6 @@
-//! A sound clip's own EQ and clean-up (`project::clip_fx`), run by the
-//! mixer on the clip's samples as they are read, before its volume, pan,
-//! lines and fades. A clip played at another speed that keeps its pitch is
+//! A sound clip's own EQ, clean-up, voice and bitcrusher
+//! (`project::clip_fx`), run by the mixer on the clip's samples as they are
+//! read, before its volume, pan, lines and fades. A clip played at another speed that keeps its pitch is
 //! shifted back here too, after them: read tape-style at its speed, its
 //! pitch moved by the opposite (`audio::dsp::pitch`).
 //!
@@ -14,6 +14,7 @@
 use audio::dsp::cleanup::{LATENCY, NoiseProfile, SpectralGate};
 use audio::dsp::filters::Eq;
 use audio::dsp::pitch::{Pitch, PitchSettings};
+use audio::dsp::voice::{Crusher, Voice};
 use audio::settings::{TrackSettings, noise_from_project};
 use media::audio::CHANNELS;
 use project::clip_fx::ClipFx;
@@ -31,6 +32,8 @@ pub(crate) struct Chain {
     gate: Option<SpectralGate>,
     /// Shifting a faster or slower clip back to its own pitch.
     pitch: Option<Kept>,
+    voice: Voice,
+    crusher: Crusher,
     /// The timeline sample (at the mixer's rate) the next sample out is.
     next: i64,
     left: Vec<f32>,
@@ -55,6 +58,8 @@ impl Chain {
             eq_on: settings.eq.on,
             gate,
             pitch: pitch_for(rate, clip),
+            voice: Voice::new(rate as f32, clip.fx.voice),
+            crusher: Crusher::new(clip.fx.crush),
             next,
             left: Vec::new(),
             right: Vec::new(),
@@ -83,6 +88,8 @@ impl Chain {
         if let Some(gate) = &mut self.gate {
             gate.process(&mut self.left, &mut self.right);
         }
+        self.voice.process(&mut self.left, &mut self.right);
+        self.crusher.process(&mut self.left, &mut self.right);
         if let Some(kept) = &mut self.pitch {
             kept.shift.process(&mut self.left, &mut self.right);
         }
@@ -119,6 +126,12 @@ impl Chain {
         self.eq_on = settings.eq.on;
         if let Some(gate) = &mut self.gate {
             gate.set(settings.cleanup);
+        }
+        if self.voice.style() != clip.fx.voice {
+            self.voice.set(clip.fx.voice);
+        }
+        if self.crusher.crush() != clip.fx.crush {
+            self.crusher.set(clip.fx.crush);
         }
         self.fx = clip.fx.clone();
         true

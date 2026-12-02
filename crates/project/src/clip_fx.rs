@@ -3,7 +3,8 @@
 //! fades, so one noisy take can be cleaned without touching the rest of
 //! its track. Set by [`crate::Command::SetClipFx`], on sound clips of
 //! recordings only; a split keeps them on both parts. Also whether a clip
-//! played at another speed keeps its pitch (format 48).
+//! played at another speed keeps its pitch (format 48), and a voice and a
+//! bitcrusher (format 56).
 
 use crate::track_sound::{Cleanup, Eq, TrackSound};
 use serde::{Deserialize, Serialize};
@@ -19,12 +20,90 @@ pub struct ClipFx {
     /// whose pitch follows the speed.
     #[serde(skip_serializing_if = "crate::defaults::is_default")]
     pub keep_pitch: bool,
+    /// The sound made to come through something (format 56), after the EQ
+    /// and clean-up.
+    #[serde(skip_serializing_if = "crate::defaults::is_default")]
+    pub voice: VoiceStyle,
+    /// The sound brought to fewer levels and a lower rate (format 56),
+    /// after the voice.
+    #[serde(skip_serializing_if = "crate::defaults::is_default")]
+    pub crush: Crush,
+}
+
+/// What a sound is made to come through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum VoiceStyle {
+    /// As it was recorded.
+    #[default]
+    Off,
+    /// A phone line: 300 Hz to 3.4 kHz, one channel, a little driven.
+    Telephone,
+    /// A small radio: 500 Hz to 4.5 kHz, driven.
+    Radio,
+    /// A loud-hailer: a narrow, harsh band, one channel, driven hard.
+    Megaphone,
+    /// Heard from under water: only the lows, the deepest lifted.
+    Underwater,
+    /// A robot: buzzed on and off fifty times a second and rung through
+    /// a short metal comb.
+    Robot,
+}
+
+impl VoiceStyle {
+    pub const ALL: [VoiceStyle; 6] = [
+        VoiceStyle::Off,
+        VoiceStyle::Telephone,
+        VoiceStyle::Radio,
+        VoiceStyle::Megaphone,
+        VoiceStyle::Underwater,
+        VoiceStyle::Robot,
+    ];
+
+    /// Its name in the interface.
+    pub fn name(self) -> &'static str {
+        match self {
+            VoiceStyle::Off => "Off",
+            VoiceStyle::Telephone => "Telephone",
+            VoiceStyle::Radio => "Radio",
+            VoiceStyle::Megaphone => "Megaphone",
+            VoiceStyle::Underwater => "Underwater",
+            VoiceStyle::Robot => "Robot",
+        }
+    }
+}
+
+/// How far a sound is crushed: fewer levels and each sample held longer,
+/// as an old games console played it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum Crush {
+    #[default]
+    Off,
+    /// 10 bits, half the rate.
+    Light,
+    /// 6 bits, a quarter of the rate.
+    Heavy,
+    /// 4 bits, an eighth of the rate.
+    Crushed,
+}
+
+impl Crush {
+    pub const ALL: [Crush; 4] = [Crush::Off, Crush::Light, Crush::Heavy, Crush::Crushed];
+
+    /// Its name in the interface.
+    pub fn name(self) -> &'static str {
+        match self {
+            Crush::Off => "Off",
+            Crush::Light => "Light",
+            Crush::Heavy => "Heavy",
+            Crush::Crushed => "Crushed",
+        }
+    }
 }
 
 impl ClipFx {
-    /// Whether either changes the sound.
+    /// Whether any changes the sound.
     pub fn is_on(&self) -> bool {
-        self.eq.on || self.cleanup.on
+        self.eq.on || self.cleanup.on || self.voice != VoiceStyle::Off || self.crush != Crush::Off
     }
 
     /// Whether `clip`'s sound is shifted back to its own pitch: kept, and
@@ -57,5 +136,15 @@ mod tests {
         assert!(fx.is_on());
         fx.eq.bands[0].gain_mdb = 40_000;
         assert!(fx.check().is_err(), "over +24 dB");
+        let robot = ClipFx {
+            voice: VoiceStyle::Robot,
+            ..ClipFx::default()
+        };
+        assert!(robot.is_on());
+        let crushed = ClipFx {
+            crush: Crush::Heavy,
+            ..ClipFx::default()
+        };
+        assert!(crushed.is_on());
     }
 }
