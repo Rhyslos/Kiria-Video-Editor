@@ -209,6 +209,28 @@ pub enum Effect {
     /// Light rays streaming from the bright parts of the picture away
     /// from `at` (0-1), `amount` 0-1.
     Rays { amount: f32, at: (f32, f32) },
+    /// A callout drawn over the picture in `colour` (light): `shape` 0 a
+    /// ring, 1 a box, 2 an arrow pointing at `at` (0-1); `size` a share of
+    /// the picture's height; `drawn` (0-1) of its line drawn so far.
+    Callout {
+        shape: u32,
+        at: (f32, f32),
+        size: f32,
+        drawn: f32,
+        colour: [f32; 3],
+    },
+    /// A bar along the bottom (or the top, `top`) filled `done` (0-1) of
+    /// the way across in `colour` (light).
+    Progress { done: f32, top: bool, colour: [f32; 3] },
+    /// A clock showing `seconds` as minutes and seconds in lit segments, as
+    /// a digital timer, at `at` (0-1, its middle), `size` a share of the
+    /// picture's height, in `colour` (light).
+    Timer {
+        seconds: f32,
+        at: (f32, f32),
+        size: f32,
+        colour: [f32; 3],
+    },
     /// Washed with `colour` (light) by `amount` 0-1: a flash.
     Wash { amount: f32, colour: [f32; 3] },
     /// As a tape being rewound, `amount` 0-1: lines jittering sideways, a
@@ -572,6 +594,24 @@ enum Pass {
         speed: f32,
         time: f32,
     },
+    Callout {
+        shape: u32,
+        at: (f32, f32),
+        size: f32,
+        drawn: f32,
+        colour: [f32; 3],
+    },
+    Progress {
+        done: f32,
+        top: bool,
+        colour: [f32; 3],
+    },
+    Timer {
+        seconds: f32,
+        at: (f32, f32),
+        size: f32,
+        colour: [f32; 3],
+    },
     Dirt {
         amount: f32,
     },
@@ -681,6 +721,11 @@ impl Pass {
                 style, amount, speed, ..
             } => [53.0, style as f32, amount, speed],
             Pass::Dirt { amount } => [54.0, amount, 0.0, 0.0],
+            Pass::Callout {
+                shape, size, drawn, ..
+            } => [56.0, shape as f32, size, drawn],
+            Pass::Progress { done, top, .. } => [57.0, done, if top { 1.0 } else { 0.0 }, 0.0],
+            Pass::Timer { seconds, size, .. } => [58.0, seconds, size, 0.0],
             Pass::Rays { amount, at } => [55.0, amount, at.0, at.1],
             Pass::Neon { amount, width } => [47.0, amount, width, 0.0],
             Pass::Heat { amount, night } => [48.0, amount, if night { 1.0 } else { 0.0 }, 0.0],
@@ -699,7 +744,10 @@ impl Pass {
             | Pass::Duotone { shadows: colour, .. }
             | Pass::Leak { colour, .. }
             | Pass::Wash { colour, .. }
-            | Pass::Gradient { shadows: colour, .. } => [colour[0], colour[1], colour[2], 1.0],
+            | Pass::Gradient { shadows: colour, .. }
+            | Pass::Callout { colour, .. }
+            | Pass::Progress { colour, .. }
+            | Pass::Timer { colour, .. } => [colour[0], colour[1], colour[2], 1.0],
             _ => [0.0; 4],
         }
     }
@@ -717,6 +765,8 @@ impl Pass {
             Pass::Motion { back } => [back[3], back[4], back[5], 0.0],
             // Particles' time.
             Pass::Particles { time, .. } => [time, 0.0, 0.0, 0.0],
+            // Where a callout points, or a timer's middle.
+            Pass::Callout { at, .. } | Pass::Timer { at, .. } => [at.0, at.1, 0.0, 0.0],
             // A duotone's second colour.
             Pass::Duotone { highlights, .. } => [highlights[0], highlights[1], highlights[2], 0.0],
             // A gradient map's middle colour.
@@ -1153,6 +1203,43 @@ impl Effects {
                     pass(encoder, (&now, None), size, falling, 0)
                 }
                 Effect::Dirt { amount } => pass(encoder, (&now, None), size, Pass::Dirt { amount }, 0),
+                Effect::Callout {
+                    shape,
+                    at,
+                    size: big,
+                    drawn,
+                    colour,
+                } => {
+                    let callout = Pass::Callout {
+                        shape,
+                        at,
+                        size: big,
+                        drawn,
+                        colour,
+                    };
+                    pass(encoder, (&now, None), size, callout, 0)
+                }
+                Effect::Progress { done, top, colour } => pass(
+                    encoder,
+                    (&now, None),
+                    size,
+                    Pass::Progress { done, top, colour },
+                    0,
+                ),
+                Effect::Timer {
+                    seconds,
+                    at,
+                    size: big,
+                    colour,
+                } => {
+                    let timer = Pass::Timer {
+                        seconds,
+                        at,
+                        size: big,
+                        colour,
+                    };
+                    pass(encoder, (&now, None), size, timer, 0)
+                }
                 Effect::Rays { amount, at } => {
                     pass(encoder, (&now, None), size, Pass::Rays { amount, at }, 0)
                 }

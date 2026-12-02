@@ -2173,3 +2173,72 @@ fn particles_move_with_time_and_light_comes_in_where_it_says() {
     let clean = with_effects(&gpu, Working::Linear, size, |_, _| 200, &[]);
     assert_ne!(reds(&dirt), reds(&clean), "smudges show on a bright picture");
 }
+
+#[test]
+fn callouts_draw_on_and_a_bar_and_a_timer_show_where_they_say() {
+    let Some(gpu) = gpu() else { return };
+    let size = (128, 72);
+    let grey = |_: u32, _: u32| 80;
+    let plain = with_effects(&gpu, Working::Linear, size, grey, &[]);
+    let red = [1.0, 0.0, 0.0];
+    let ring = |drawn| {
+        with_effects(
+            &gpu,
+            Working::Linear,
+            size,
+            grey,
+            &[crate::Effect::Callout {
+                shape: 0,
+                at: (0.5, 0.5),
+                size: 0.5,
+                drawn,
+                colour: red,
+            }],
+        )
+    };
+    let reddish = |c: [u8; 4]| c[0] > 200 && c[1] < 60;
+    // A ring of radius a quarter of the height: 18 pixels round the middle.
+    let whole = ring(1.0);
+    assert!(reddish(whole.at(64, 18)), "top: {:?}", whole.at(64, 18));
+    assert!(reddish(whole.at(64 - 18, 36)), "left: {:?}", whole.at(46, 36));
+    assert_eq!(whole.at(64, 36), plain.at(64, 36), "inside left alone");
+    // A quarter drawn: from the top round to the right only.
+    let quarter = ring(0.3);
+    assert!(reddish(quarter.at(64 + 18, 36)));
+    assert!(!reddish(quarter.at(64 - 18, 36)), "the left not yet");
+    assert_eq!(reds(&ring(0.0)), reds(&plain), "nothing drawn at first");
+    let bar = with_effects(
+        &gpu,
+        Working::Linear,
+        size,
+        grey,
+        &[crate::Effect::Progress {
+            done: 0.5,
+            top: false,
+            colour: red,
+        }],
+    );
+    assert!(
+        reddish(bar.at(30, 71)) && !reddish(bar.at(100, 71)),
+        "half filled"
+    );
+    assert_eq!(bar.at(64, 36), plain.at(64, 36), "the rest left alone");
+    let timer = with_effects(
+        &gpu,
+        Working::Linear,
+        size,
+        grey,
+        &[crate::Effect::Timer {
+            seconds: 88.0,
+            at: (0.5, 0.5),
+            size: 0.3,
+            colour: red,
+        }],
+    );
+    let lit = (0..128)
+        .flat_map(|x| (20..52).map(move |y| (x, y)))
+        .filter(|(x, y)| reddish(timer.at(*x, *y)))
+        .count();
+    assert!(lit > 40, "its digits are lit: {lit}");
+    assert_eq!(timer.at(2, 2), plain.at(2, 2), "away from it, as it was");
+}

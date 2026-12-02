@@ -893,6 +893,35 @@ fn effect_passes(clip: &Clip, at: Time) -> Vec<render::Effect> {
                 amount: fraction(r.amount),
                 at: (fraction(r.x), fraction(r.y)),
             },
+            project::EffectKind::Ring(c) | project::EffectKind::Frame(c) | project::EffectKind::Arrow(c) => {
+                render::Effect::Callout {
+                    shape: match kind {
+                        project::EffectKind::Ring(_) => 0,
+                        project::EffectKind::Frame(_) => 1,
+                        _ => 2,
+                    },
+                    at: (fraction(c.x), fraction(c.y)),
+                    size: fraction(c.size),
+                    // Drawn on over the clip's first half second.
+                    drawn: (since / 0.5).min(1.0) as f32,
+                    colour: paint(c.colour),
+                }
+            }
+            project::EffectKind::Progress(b) => render::Effect::Progress {
+                done: through as f32,
+                top: b.top >= 500_000,
+                colour: paint(b.colour),
+            },
+            project::EffectKind::Timer(t) => render::Effect::Timer {
+                seconds: if t.count_up >= 500_000 {
+                    since.floor() as f32
+                } else {
+                    (length - since).max(0.0) as f32
+                },
+                at: (fraction(t.x), fraction(t.y)),
+                size: fraction(t.size),
+                colour: paint(t.colour),
+            },
             project::EffectKind::Pulse(p) => render::Effect::Move {
                 scale: 1.0 + 0.25 * fraction(p.zoom) * fraction(p.beat),
                 fixed: (0.5, 0.5),

@@ -190,6 +190,14 @@ fn about(kind: &EffectKind) -> (&'static str, &'static str) {
         EffectKind::Dust(_) => ("Overlays", "Fine dust floating in the air"),
         EffectKind::Dirt(_) => ("Overlays", "Smudges on the lens, lit by the picture's light"),
         EffectKind::Rays(_) => ("Overlays", "Rays of light streaming from a bright point"),
+        EffectKind::Ring(_) => ("Overlays", "A ring drawn on round something to look at"),
+        EffectKind::Frame(_) => ("Overlays", "A box drawn on round something to look at"),
+        EffectKind::Arrow(_) => ("Overlays", "An arrow drawn on, pointing at something"),
+        EffectKind::Progress(_) => ("Overlays", "A bar along the bottom filling up over the clip"),
+        EffectKind::Timer(_) => (
+            "Overlays",
+            "A digital clock counting down to the clip's end, or up",
+        ),
         EffectKind::Smear(_) => ("Blur and censor", "Smeared one way, as something moving fast"),
         EffectKind::Radial(_) => ("Blur and censor", "Smeared towards a point, as zooming in fast"),
     }

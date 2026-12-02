@@ -252,6 +252,8 @@ fn rich_project() -> Project {
     // Snow, rain, confetti, sparks, embers, dust, lens dirt and light
     // rays (format 60).
     let effects = (48..56).fold(effects, |e, i| e.with_added(project::EffectKind::ALL[i]).0);
+    // Callouts, a progress bar and a timer (format 61).
+    let effects = (56..61).fold(effects, |e, i| e.with_added(project::EffectKind::ALL[i]).0);
     // Graded on the Color page: warmer and a stop down, its shadows
     // lifted a little towards blue (format 28).
     let mut grade = project::Grade::default();
@@ -1466,6 +1468,28 @@ fn the_current_sample_has_particles_and_light() {
 }
 
 #[test]
+fn the_current_sample_has_callouts_a_progress_bar_and_a_timer() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    let names = effect_names(&project);
+    for name in [
+        "Circle callout",
+        "Box callout",
+        "Arrow callout",
+        "Progress bar",
+        "Timer",
+    ] {
+        assert!(names.contains(&name), "{name}");
+    }
+}
+
+#[test]
+fn version_60_sample_has_no_callouts() {
+    let project = file::load(&sample_path(60)).expect("the version 60 sample opens");
+    let names = effect_names(&project);
+    assert!(names.contains(&"Snow") && !names.contains(&"Timer"));
+}
+
+#[test]
 fn version_59_sample_has_no_particles() {
     let project = file::load(&sample_path(59)).expect("the version 59 sample opens");
     let names = effect_names(&project);
@@ -1662,8 +1686,8 @@ fn the_current_sample_has_a_picture_mixed_as_light() {
 fn the_current_sample_has_effects_one_switched_off() {
     let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
     let clip = &project.active().expect("a timeline").video_tracks[0].clips[0];
-    assert_eq!(clip.effects.iter().count(), 55);
-    assert_eq!(clip.effects.applied().count(), 53);
+    assert_eq!(clip.effects.iter().count(), 60);
+    assert_eq!(clip.effects.applied().count(), 58);
     assert!(clip.effects.check().is_ok());
 }
 

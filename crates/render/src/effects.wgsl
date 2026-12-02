@@ -1024,6 +1024,141 @@ fn rays(p: vec4<f32>, at: vec2<f32>) -> vec3<f32> {
     return p.rgb + sum / 8.0 * amount * vec3<f32>(1.0, 0.92, 0.8);
 }
 
+// How far `q` is from the segment from `a` to `b`, and how far along it
+// (0-1) the nearest point is.
+fn segment(q: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
+    let ab = b - a;
+    let t = clamp(dot(q - a, ab) / max(dot(ab, ab), 0.000001), 0.0, 1.0);
+    return vec2<f32>(length(q - a - ab * t), t);
+}
+
+// 56: a callout in the paint colour: `shape` (y) 0 a ring round the point
+// (spot.xy), 1 a box round it, 2 an arrow coming in to it from the lower
+// left; `size` (z) a share of the picture's height; only `drawn` (w) of its
+// line drawn, from its start. Measured in picture heights, with a soft
+// edge of a pixel.
+fn callout(p: vec4<f32>, at: vec2<f32>) -> vec3<f32> {
+    let size = it.linear_size_seed.yz;
+    let wide = size.x / size.y;
+    let q = vec2<f32>(at.x * wide, at.y);
+    let c = vec2<f32>(it.spot.x * wide, it.spot.y);
+    let r = max(it.kind_numbers.z, 0.01) * 0.5;
+    let drawn = clamp(it.kind_numbers.w, 0.0, 1.0);
+    let width = max(r * 0.08, 0.004);
+    let pixel = 1.0 / size.y;
+    var away = 1.0e9;
+    let shape = i32(round(it.kind_numbers.y));
+    if shape == 0 {
+        let d = q - c;
+        let turned = fract(atan2(d.x, -d.y) / 6.2831853 + 1.0);
+        if turned <= drawn {
+            away = abs(length(d) - r);
+        }
+    } else if shape == 1 {
+        let corners = array<vec2<f32>, 5>(
+            c + vec2<f32>(-r * 1.4, -r),
+            c + vec2<f32>(r * 1.4, -r),
+            c + vec2<f32>(r * 1.4, r),
+            c + vec2<f32>(-r * 1.4, r),
+            c + vec2<f32>(-r * 1.4, -r),
+        );
+        // The four sides, each a quarter of the way round.
+        for (var i = 0; i < 4; i++) {
+            let side = segment(q, corners[i], corners[i + 1]);
+            if (f32(i) + side.y) / 4.0 <= drawn {
+                away = min(away, side.x);
+            }
+        }
+    } else {
+        let tail = c + vec2<f32>(-r * 2.0, r * 1.6);
+        let shaft = segment(q, tail, c);
+        if shaft.y <= drawn {
+            away = shaft.x;
+        }
+        // The head once the shaft is all but there.
+        if drawn > 0.85 {
+            let back = normalize(tail - c) * r * 0.6;
+            let side = vec2<f32>(-back.y, back.x) * 0.6;
+            away = min(away, segment(q, c, c + back + side).x);
+            away = min(away, segment(q, c, c + back - side).x);
+        }
+    }
+    let ink = clamp((width - away) / pixel + 0.5, 0.0, 1.0);
+    return mix(p.rgb, it.paint.rgb, ink);
+}
+
+// 57: a bar along the bottom (or the top, z) as thick as a fortieth of the
+// picture's height, `done` (y) of it filled in the paint colour from the
+// left, the rest a dark track.
+fn progress(p: vec4<f32>, at: vec2<f32>) -> vec3<f32> {
+    let thick = 0.025;
+    let from_edge = select(1.0 - at.y, at.y, it.kind_numbers.z > 0.5);
+    if from_edge > thick {
+        return p.rgb;
+    }
+    let filled = at.x <= clamp(it.kind_numbers.y, 0.0, 1.0);
+    return select(mix(p.rgb, vec3<f32>(0.0), 0.5), it.paint.rgb, filled);
+}
+
+// Whether the seven segments of digit `d` (0-9) light segment `s`: a top,
+// b top right, c bottom right, d bottom, e bottom left, f top left, g middle.
+fn segment_lit(d: u32, s: u32) -> bool {
+    let masks = array<u32, 10>(0x3fu, 0x06u, 0x5bu, 0x4fu, 0x66u, 0x6du, 0x7du, 0x07u, 0x7fu, 0x6fu);
+    return (masks[d % 10u] >> s & 1u) == 1u;
+}
+
+// How far `q` (in a digit's own units: one wide, two tall, its middle at
+// the origin) is from the lit segments of `d`.
+fn digit(q: vec2<f32>, d: u32) -> f32 {
+    let ends = array<vec4<f32>, 7>(
+        vec4<f32>(-0.4, -0.9, 0.4, -0.9),
+        vec4<f32>(0.5, -0.8, 0.5, -0.1),
+        vec4<f32>(0.5, 0.1, 0.5, 0.8),
+        vec4<f32>(-0.4, 0.9, 0.4, 0.9),
+        vec4<f32>(-0.5, 0.1, -0.5, 0.8),
+        vec4<f32>(-0.5, -0.8, -0.5, -0.1),
+        vec4<f32>(-0.4, 0.0, 0.4, 0.0),
+    );
+    var away = 1.0e9;
+    for (var s = 0u; s < 7u; s++) {
+        if segment_lit(d, s) {
+            away = min(away, segment(q, ends[s].xy, ends[s].zw).x);
+        }
+    }
+    return away;
+}
+
+// 58: minutes and seconds of `seconds` (y), rounded up, as four lit
+// digits and a colon in the paint colour on a dark plate, its middle at
+// spot.xy, `size` (z) of the picture's height tall.
+fn timer(p: vec4<f32>, at: vec2<f32>) -> vec3<f32> {
+    let size = it.linear_size_seed.yz;
+    let wide = size.x / size.y;
+    let tall = max(it.kind_numbers.z, 0.02);
+    let unit = tall / 2.6;
+    let q = (vec2<f32>(at.x * wide, at.y) - vec2<f32>(it.spot.x * wide, it.spot.y)) / unit;
+    // The plate, then the digits: 1.5 units apart, the colon between.
+    let plate = abs(q) - vec2<f32>(3.9, 1.3);
+    if max(plate.x, plate.y) > 0.0 {
+        return p.rgb;
+    }
+    let total = u32(ceil(max(it.kind_numbers.y, 0.0)));
+    let minutes = min(total / 60u, 99u);
+    let secs = total % 60u;
+    let digits = array<u32, 4>(minutes / 10u, minutes % 10u, secs / 10u, secs % 10u);
+    let places = array<f32, 4>(-3.0, -1.6, 1.6, 3.0);
+    var away = 1.0e9;
+    for (var i = 0; i < 4; i++) {
+        away = min(away, digit((q - vec2<f32>(places[i], 0.0)) * vec2<f32>(1.0, 1.0), digits[i]));
+    }
+    away = min(away, length(q - vec2<f32>(0.0, -0.45)) - 0.08);
+    away = min(away, length(q - vec2<f32>(0.0, 0.45)) - 0.08);
+    let pixel = 1.0 / (size.y * unit);
+    let ink = clamp((0.12 - away) / pixel + 0.5, 0.0, 1.0);
+    let behind = mix(p.rgb, vec3<f32>(0.0), 0.65);
+    return mix(behind, it.paint.rgb, ink);
+}
+
 // A five-pointed star `r` from its middle to its points, its inner corners
 // `inner` of the way: the distance to its edge, below none inside.
 fn star(p_in: vec2<f32>, r: f32, inner: f32) -> f32 {
@@ -1383,6 +1518,9 @@ fn effect(in: Corner) -> @location(0) vec4<f32> {
         case 53: { rgb = particles(p, in.at); }
         case 54: { rgb = dirty(p, in.at); }
         case 55: { rgb = rays(p, in.at); }
+        case 56: { rgb = callout(p, in.at); }
+        case 57: { rgb = progress(p, in.at); }
+        case 58: { rgb = timer(p, in.at); }
         case 39: { rgb = mix(p.rgb, it.paint.rgb, clamp(it.kind_numbers.y, 0.0, 1.0)); }
         default: {}
     }
