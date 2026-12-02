@@ -459,6 +459,8 @@ fn rich_project() -> Project {
         // And comes through a radio, crushed a little (format 56).
         second.fx.voice = project::clip_fx::VoiceStyle::Radio;
         second.fx.crush = project::clip_fx::Crush::Light;
+        // With a flanger's whoosh (format 57).
+        second.fx.modulation = project::clip_fx::Modulation::Flanger;
     }
     short.audio_tracks.push_back(short_sound);
     let (nested_id, nested_clip, adjustment) = (short.id, p.allocate_id(), p.allocate_id());
@@ -1458,6 +1460,30 @@ fn the_current_sample_has_a_clip_through_a_radio() {
             c.fx.voice == project::clip_fx::VoiceStyle::Radio && c.fx.crush == project::clip_fx::Crush::Light
         });
     assert!(radio);
+}
+
+#[test]
+fn the_current_sample_has_a_flanger() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    let any = project
+        .sequences
+        .iter()
+        .flat_map(|s| s.audio_tracks.iter())
+        .flat_map(|t| t.clips.iter())
+        .any(|c| c.fx.modulation == project::clip_fx::Modulation::Flanger);
+    assert!(any);
+}
+
+#[test]
+fn version_56_sample_has_no_modulation() {
+    let project = file::load(&sample_path(56)).expect("the version 56 sample opens");
+    let any = project
+        .sequences
+        .iter()
+        .flat_map(|s| s.audio_tracks.iter())
+        .flat_map(|t| t.clips.iter())
+        .any(|c| c.fx.modulation != project::clip_fx::Modulation::Off);
+    assert!(!any);
 }
 
 #[test]

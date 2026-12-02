@@ -28,6 +28,45 @@ pub struct ClipFx {
     /// after the voice.
     #[serde(skip_serializing_if = "crate::defaults::is_default")]
     pub crush: Crush,
+    /// A slow wave through the sound (format 57), after the crush.
+    #[serde(skip_serializing_if = "crate::defaults::is_default")]
+    pub modulation: Modulation,
+}
+
+/// A slow wave through a sound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum Modulation {
+    #[default]
+    Off,
+    /// A few copies a little late and wavering: one voice as several.
+    Chorus,
+    /// One copy a few milliseconds late, swept and fed back: a whoosh.
+    Flanger,
+    /// A sweep of notches through the sound.
+    Phaser,
+    /// Its volume wobbling five times a second.
+    Tremolo,
+}
+
+impl Modulation {
+    pub const ALL: [Modulation; 5] = [
+        Modulation::Off,
+        Modulation::Chorus,
+        Modulation::Flanger,
+        Modulation::Phaser,
+        Modulation::Tremolo,
+    ];
+
+    /// Its name in the interface.
+    pub fn name(self) -> &'static str {
+        match self {
+            Modulation::Off => "Off",
+            Modulation::Chorus => "Chorus",
+            Modulation::Flanger => "Flanger",
+            Modulation::Phaser => "Phaser",
+            Modulation::Tremolo => "Tremolo",
+        }
+    }
 }
 
 /// What a sound is made to come through.
@@ -103,7 +142,11 @@ impl Crush {
 impl ClipFx {
     /// Whether any changes the sound.
     pub fn is_on(&self) -> bool {
-        self.eq.on || self.cleanup.on || self.voice != VoiceStyle::Off || self.crush != Crush::Off
+        self.eq.on
+            || self.cleanup.on
+            || self.voice != VoiceStyle::Off
+            || self.crush != Crush::Off
+            || self.modulation != Modulation::Off
     }
 
     /// Whether `clip`'s sound is shifted back to its own pitch: kept, and

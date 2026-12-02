@@ -1086,22 +1086,20 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_clips_voice_and_crusher_change_its_sound_the_same_in_pieces() {
+    fn a_clips_voice_crusher_and_wave_change_its_sound_the_same_in_pieces() {
         let dir = tempfile::tempdir().unwrap();
-        for (voice, crush) in [
-            (
-                project::clip_fx::VoiceStyle::Telephone,
-                project::clip_fx::Crush::Off,
-            ),
-            (project::clip_fx::VoiceStyle::Robot, project::clip_fx::Crush::Off),
-            (
-                project::clip_fx::VoiceStyle::Off,
-                project::clip_fx::Crush::Crushed,
-            ),
+        use project::clip_fx::{Crush, Modulation, VoiceStyle};
+        for (voice, crush, modulation) in [
+            (VoiceStyle::Telephone, Crush::Off, Modulation::Off),
+            (VoiceStyle::Robot, Crush::Off, Modulation::Off),
+            (VoiceStyle::Off, Crush::Crushed, Modulation::Off),
+            (VoiceStyle::Off, Crush::Off, Modulation::Chorus),
+            (VoiceStyle::Off, Crush::Off, Modulation::Phaser),
         ] {
             let fx = project::clip_fx::ClipFx {
                 voice,
                 crush,
+                modulation,
                 ..Default::default()
             };
             let (file, p) = with_fx(dir.path(), fx);
@@ -1110,7 +1108,7 @@ pub(crate) mod tests {
                 .iter()
                 .zip(&file[9_600..48_000])
                 .any(|(a, b)| (a - b).abs() > 0.01);
-            assert!(differs, "{voice:?} {crush:?} changes the sound");
+            assert!(differs, "{voice:?} {crush:?} {modulation:?} changes the sound");
             // Mixed again in one go: the same samples.
             let mut whole = vec![0f32; small.len()];
             Mixer::new(48_000).mix(&p, p.active().unwrap(), 0.0, &mut whole);
@@ -1118,7 +1116,7 @@ pub(crate) mod tests {
                 .iter()
                 .zip(&whole)
                 .fold(0f32, |m, (a, b)| m.max((a - b).abs()));
-            assert!(most < 1e-5, "{voice:?} {crush:?}: {most}");
+            assert!(most < 1e-5, "{voice:?} {crush:?} {modulation:?}: {most}");
         }
     }
 
