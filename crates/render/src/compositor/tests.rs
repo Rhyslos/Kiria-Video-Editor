@@ -2037,3 +2037,54 @@ fn stylise_and_colour_looks_change_the_picture_as_they_say() {
     let grey = popped(0.33).at(32, 18);
     assert!(grey[0].abs_diff(grey[1]) < 6, "grey when green is kept: {grey:?}");
 }
+
+#[test]
+fn a_turned_picture_narrows_in_perspective_and_a_squashed_one_stretches() {
+    let Some(gpu) = gpu() else { return };
+    let size = (64, 36);
+    let plain = with_effects(&gpu, Working::Linear, size, |_, _| 200, &[]);
+    let turned = |degrees: f32| {
+        with_effects(
+            &gpu,
+            Working::Linear,
+            size,
+            |_, _| 200,
+            &[crate::Effect::Turn {
+                angle: degrees.to_radians(),
+                pivot: 0.5,
+                shade: 0.0,
+            }],
+        )
+    };
+    let flat = turned(0.0);
+    assert_eq!(flat.at(2, 18), plain.at(2, 18), "unturned, as it was");
+    let half = turned(60.0);
+    assert_eq!(half.at(32, 18), plain.at(32, 18), "the middle stays");
+    assert!(
+        near(half.at(2, 18), [0, 0, 0], 1),
+        "its sides come in: {:?}",
+        half.at(2, 18)
+    );
+    let edge_on = turned(89.9);
+    assert!(near(edge_on.at(20, 18), [0, 0, 0], 1), "edge on, nearly nothing");
+    // Stretched twice across: the left quarter is what was half way to the middle.
+    let ramp = |x: u32, _| (40 + x * 3) as u8;
+    let flat = with_effects(&gpu, Working::Linear, size, ramp, &[]);
+    let stretched = with_effects(
+        &gpu,
+        Working::Linear,
+        size,
+        ramp,
+        &[crate::Effect::Squash { x: 2.0, y: 1.0 }],
+    );
+    let (a, b) = (stretched.at(16, 18)[0], flat.at(24, 18)[0]);
+    assert!(a.abs_diff(b) <= 3, "{a} against {b}");
+    let shrunk = with_effects(
+        &gpu,
+        Working::Linear,
+        size,
+        ramp,
+        &[crate::Effect::Squash { x: 0.5, y: 1.0 }],
+    );
+    assert!(near(shrunk.at(2, 18), [0, 0, 0], 1), "what it leaves is empty");
+}

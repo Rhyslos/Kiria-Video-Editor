@@ -732,6 +732,122 @@ fn transition(p: &Painter, r: Rect, kind: TransitionKind) {
         | TransitionKind::Star
         | TransitionKind::Heart
         | TransitionKind::Diamond => shape_wipe(p, r, kind),
+        TransitionKind::Ink => {
+            scene(p, r, SKY, GROUND);
+            for (dx, dy, s) in [
+                (0.0, 0.0, 0.25),
+                (0.12, -0.08, 0.15),
+                (-0.13, 0.07, 0.14),
+                (0.05, 0.14, 0.1),
+            ] {
+                p.circle_filled(at(r, 0.5 + dx, 0.5 + dy), r.height() * s, GROUND_B);
+            }
+        }
+        TransitionKind::ZoomBlur | TransitionKind::SpinZoom => {
+            scene(p, r, SKY, GROUND);
+            let middle = r.center();
+            for i in 0..12 {
+                let a = i as f32 / 12.0 * std::f32::consts::TAU;
+                let way = vec2(a.cos(), a.sin());
+                p.line_segment(
+                    [middle + way * r.height() * 0.2, middle + way * r.width()],
+                    Stroke::new(1.0, Color32::from_white_alpha(100)),
+                );
+            }
+            if kind == TransitionKind::SpinZoom {
+                p.circle_stroke(middle, r.height() * 0.18, Stroke::new(1.5, Color32::WHITE));
+            }
+        }
+        TransitionKind::PixelateThrough => {
+            for i in 0..6 {
+                for j in 0..4 {
+                    let cell = Rect::from_min_size(
+                        at(r, i as f32 / 6.0, j as f32 / 4.0),
+                        vec2(r.width() / 6.0, r.height() / 4.0),
+                    );
+                    let colour = if (i + j) % 3 == 0 {
+                        GROUND_B
+                    } else if j < 2 {
+                        SKY
+                    } else {
+                        GROUND
+                    };
+                    p.rect_filled(cell, 0.0, colour);
+                }
+            }
+        }
+        TransitionKind::FilmBurn => {
+            scene(p, half(true), SKY, GROUND);
+            p.rect_filled(half(false), 0.0, Color32::from_rgb(255, 150, 50));
+            p.circle_filled(
+                at(r, 0.62, 0.5),
+                r.height() * 0.3,
+                Color32::from_rgb(255, 240, 200),
+            );
+        }
+        TransitionKind::LightLeak => {
+            scene(p, r, SKY_B, GROUND_B);
+            p.circle_filled(
+                at(r, 0.15, 0.2),
+                r.height() * 0.45,
+                Color32::from_rgba_unmultiplied(255, 140, 50, 130),
+            );
+        }
+        TransitionKind::CubeSpin => {
+            p.rect_filled(r, 0.0, Color32::from_rgb(20, 20, 24));
+            let face = |pts: Vec<Pos2>, c: Color32| p.add(egui::Shape::convex_polygon(pts, c, Stroke::NONE));
+            face(
+                vec![
+                    at(r, 0.1, 0.25),
+                    at(r, 0.45, 0.1),
+                    at(r, 0.45, 0.9),
+                    at(r, 0.1, 0.75),
+                ],
+                GROUND,
+            );
+            face(
+                vec![
+                    at(r, 0.45, 0.1),
+                    at(r, 0.9, 0.25),
+                    at(r, 0.9, 0.75),
+                    at(r, 0.45, 0.9),
+                ],
+                GROUND_B,
+            );
+        }
+        TransitionKind::Flip | TransitionKind::PageTurn => {
+            scene(p, r, SKY_B, GROUND_B);
+            let pts = if kind == TransitionKind::Flip {
+                vec![
+                    at(r, 0.35, 0.05),
+                    at(r, 0.65, 0.18),
+                    at(r, 0.65, 0.82),
+                    at(r, 0.35, 0.95),
+                ]
+            } else {
+                vec![
+                    at(r, 0.0, 0.0),
+                    at(r, 0.55, 0.12),
+                    at(r, 0.55, 0.88),
+                    at(r, 0.0, 1.0),
+                ]
+            };
+            p.add(egui::Shape::convex_polygon(
+                pts,
+                GROUND,
+                Stroke::new(1.0, Color32::WHITE),
+            ));
+        }
+        TransitionKind::Stretch => {
+            scene(p, r, SKY_B, GROUND_B);
+            p.rect_filled(
+                Rect::from_min_max(at(r, 0.0, 0.35), at(r, 1.0, 0.65)),
+                0.0,
+                Color32::from_rgba_unmultiplied(150, 110, 70, 160),
+            );
+            arrow(p, at(r, 0.5, 0.5), at(r, 0.1, 0.5));
+            arrow(p, at(r, 0.5, 0.5), at(r, 0.9, 0.5));
+        }
         TransitionKind::Glitch => {
             scene(p, half(true), SKY, GROUND);
             scene(p, half(false), SKY_B, GROUND_B);
