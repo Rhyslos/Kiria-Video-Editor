@@ -210,11 +210,16 @@ pub enum EffectKind {
     Dust(Particles),
     Dirt(Amount),
     Rays(Rays),
+    Ring(Callout),
+    Frame(Callout),
+    Arrow(Callout),
+    Progress(Progress),
+    Timer(Timer),
 }
 
 impl EffectKind {
     /// Every kind there is, with its usual settings: what is added.
-    pub const ALL: [EffectKind; 56] = [
+    pub const ALL: [EffectKind; 61] = [
         EffectKind::Vignette(Vignette::USUAL),
         EffectKind::Grain(Grain::USUAL),
         EffectKind::Sharpen(Sharpen::USUAL),
@@ -271,6 +276,11 @@ impl EffectKind {
         EffectKind::Dust(Particles::USUAL),
         EffectKind::Dirt(Amount { amount: ONE * 6 / 10 }),
         EffectKind::Rays(Rays::USUAL),
+        EffectKind::Ring(Callout::USUAL),
+        EffectKind::Frame(Callout::USUAL),
+        EffectKind::Arrow(Callout::USUAL),
+        EffectKind::Progress(Progress::USUAL),
+        EffectKind::Timer(Timer::USUAL),
     ];
 
     /// Its name, as the interface shows it.
@@ -332,6 +342,11 @@ impl EffectKind {
             EffectKind::Dust(_) => "Dust",
             EffectKind::Dirt(_) => "Lens dirt",
             EffectKind::Rays(_) => "Light rays",
+            EffectKind::Ring(_) => "Circle callout",
+            EffectKind::Frame(_) => "Box callout",
+            EffectKind::Arrow(_) => "Arrow callout",
+            EffectKind::Progress(_) => "Progress bar",
+            EffectKind::Timer(_) => "Timer",
         }
     }
 
@@ -427,6 +442,19 @@ impl EffectKind {
             | EffectKind::Dust(p) => vec![p.amount, p.speed],
             EffectKind::Dirt(a) => vec![a.amount],
             EffectKind::Rays(r) => vec![r.amount, r.x, r.y],
+            EffectKind::Ring(c) | EffectKind::Frame(c) | EffectKind::Arrow(c) => {
+                vec![c.x, c.y, c.size, c.colour.red, c.colour.green, c.colour.blue]
+            }
+            EffectKind::Progress(b) => vec![b.top, b.colour.red, b.colour.green, b.colour.blue],
+            EffectKind::Timer(t) => vec![
+                t.x,
+                t.y,
+                t.size,
+                t.count_up,
+                t.colour.red,
+                t.colour.green,
+                t.colour.blue,
+            ],
         }
     }
 
@@ -652,6 +680,30 @@ impl EffectKind {
                 x: n[1],
                 y: n[2],
             }),
+            EffectKind::Ring(_) | EffectKind::Frame(_) | EffectKind::Arrow(_) => {
+                let callout = Callout {
+                    x: n[0],
+                    y: n[1],
+                    size: n[2],
+                    colour: Paint::from_numbers(&n[3..6]),
+                };
+                match self {
+                    EffectKind::Ring(_) => EffectKind::Ring(callout),
+                    EffectKind::Frame(_) => EffectKind::Frame(callout),
+                    _ => EffectKind::Arrow(callout),
+                }
+            }
+            EffectKind::Progress(_) => EffectKind::Progress(Progress {
+                top: n[0],
+                colour: Paint::from_numbers(&n[1..4]),
+            }),
+            EffectKind::Timer(_) => EffectKind::Timer(Timer {
+                x: n[0],
+                y: n[1],
+                size: n[2],
+                count_up: n[3],
+                colour: Paint::from_numbers(&n[4..7]),
+            }),
         }
     }
 
@@ -730,6 +782,15 @@ impl EffectKind {
             | EffectKind::Dust(p) => shares(self.name(), &[p.amount, p.speed]),
             EffectKind::Dirt(a) => shares("Lens dirt", &[a.amount]),
             EffectKind::Rays(r) => shares("Light rays", &[r.amount, r.x, r.y]),
+            EffectKind::Ring(c) | EffectKind::Frame(c) | EffectKind::Arrow(c) => {
+                shares(self.name(), &[c.x, c.y, c.size]).and_then(|()| c.colour.check(self.name()))
+            }
+            EffectKind::Progress(b) => {
+                shares("Progress bar", &[b.top]).and_then(|()| b.colour.check("Progress bar"))
+            }
+            EffectKind::Timer(t) => {
+                shares("Timer", &[t.x, t.y, t.size, t.count_up]).and_then(|()| t.colour.check("Timer"))
+            }
         }
     }
 }
@@ -1720,6 +1781,71 @@ impl Rays {
         amount: ONE / 2,
         x: ONE / 2,
         y: ONE / 5,
+    };
+}
+
+/// A callout drawn on over the picture's first half second: a ring, a box
+/// or an arrow by its kind, pointing at a place (format 61).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Callout {
+    /// Where it points: shares of the picture's width and height.
+    pub x: i32,
+    pub y: i32,
+    /// How large: 0 to [`ONE`] (the picture's height).
+    pub size: i32,
+    pub colour: Paint,
+}
+
+impl Callout {
+    pub const USUAL: Callout = Callout {
+        x: ONE / 2,
+        y: ONE / 2,
+        size: ONE / 4,
+        // A strong red: 235, 40, 50.
+        colour: Paint {
+            red: 921_569,
+            green: 156_863,
+            blue: 196_078,
+        },
+    };
+}
+
+/// A bar along the bottom (or top) filling up over the clip (format 61).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Progress {
+    /// Along the top: on at [`ONE`], off (the bottom) at 0.
+    pub top: i32,
+    pub colour: Paint,
+}
+
+impl Progress {
+    pub const USUAL: Progress = Progress {
+        top: 0,
+        colour: Paint::WHITE,
+    };
+}
+
+/// A digital clock counting down to the clip's end, or up from its start
+/// (format 61).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Timer {
+    /// Where its middle is: shares of the picture's width and height.
+    pub x: i32,
+    pub y: i32,
+    /// How tall: 0 to [`ONE`] (the picture's height).
+    pub size: i32,
+    /// Counting up from the start: on at [`ONE`]; down to the end at 0.
+    pub count_up: i32,
+    pub colour: Paint,
+}
+
+impl Timer {
+    pub const USUAL: Timer = Timer {
+        x: ONE / 2,
+        y: ONE / 10,
+        size: ONE / 10,
+        count_up: 0,
+        colour: Paint::WHITE,
     };
 }
 

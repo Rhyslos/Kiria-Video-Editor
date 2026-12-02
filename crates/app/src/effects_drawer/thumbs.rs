@@ -401,6 +401,48 @@ fn effect(p: &Painter, r: Rect, kind: EffectKind) {
                 }
             }
         }
+        EffectKind::Ring(_) | EffectKind::Frame(_) | EffectKind::Arrow(_) => {
+            scene(p, r, SKY, GROUND);
+            let red = Stroke::new(2.0, Color32::from_rgb(235, 40, 50));
+            let c = at(r, 0.55, 0.5);
+            match kind {
+                EffectKind::Ring(_) => {
+                    p.circle_stroke(c, r.height() * 0.25, red);
+                }
+                EffectKind::Frame(_) => {
+                    p.rect_stroke(
+                        Rect::from_center_size(c, vec2(r.height() * 0.7, r.height() * 0.5)),
+                        0.0,
+                        red,
+                        egui::StrokeKind::Middle,
+                    );
+                }
+                _ => {
+                    let tail = at(r, 0.2, 0.85);
+                    p.line_segment([tail, c], red);
+                    p.line_segment([c, c + vec2(-7.0, 1.0)], red);
+                    p.line_segment([c, c + vec2(-1.0, 7.0)], red);
+                }
+            }
+        }
+        EffectKind::Progress(_) => {
+            scene(p, r, SKY, GROUND);
+            let bar = Rect::from_min_max(at(r, 0.0, 0.9), r.max);
+            p.rect_filled(bar, 0.0, Color32::from_black_alpha(120));
+            p.rect_filled(Rect::from_min_max(bar.min, at(r, 0.6, 1.0)), 0.0, Color32::WHITE);
+        }
+        EffectKind::Timer(_) => {
+            scene(p, r, SKY, GROUND);
+            let plate = Rect::from_center_size(at(r, 0.5, 0.3), vec2(r.width() * 0.6, r.height() * 0.3));
+            p.rect_filled(plate, 2.0, Color32::from_black_alpha(160));
+            p.text(
+                plate.center(),
+                egui::Align2::CENTER_CENTER,
+                "0:30",
+                egui::FontId::monospace(plate.height() * 0.7),
+                Color32::WHITE,
+            );
+        }
         EffectKind::Dirt(_) => {
             scene(p, r, SKY, GROUND);
             for (x, y, s) in [(0.25, 0.3, 0.2), (0.7, 0.6, 0.25), (0.55, 0.25, 0.12)] {

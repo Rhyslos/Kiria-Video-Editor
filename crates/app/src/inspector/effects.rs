@@ -216,6 +216,29 @@ fn knobs(kind: &EffectKind) -> &'static [(&'static str, Show)] {
             ("Light across", Percent),
             ("Light down", Percent),
         ],
+        EffectKind::Ring(_) | EffectKind::Frame(_) | EffectKind::Arrow(_) => &[
+            ("Across", Percent),
+            ("Down", Percent),
+            ("Size", Percent),
+            ("Colour", Show::Colour),
+            ("", Show::ColourPart),
+            ("", Show::ColourPart),
+        ],
+        EffectKind::Progress(_) => &[
+            ("Along the top", Switch),
+            ("Colour", Show::Colour),
+            ("", Show::ColourPart),
+            ("", Show::ColourPart),
+        ],
+        EffectKind::Timer(_) => &[
+            ("Across", Percent),
+            ("Down", Percent),
+            ("Size", Percent),
+            ("Count up", Switch),
+            ("Colour", Show::Colour),
+            ("", Show::ColourPart),
+            ("", Show::ColourPart),
+        ],
     }
 }
 
