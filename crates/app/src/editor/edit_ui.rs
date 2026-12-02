@@ -83,6 +83,27 @@ impl Editor {
         }
     }
 
+    /// Puts a webcam frame's effects on `clip` (one undo step), in place of
+    /// the corners, outline and shadow it has; says why not when it can't.
+    pub(super) fn add_frame(&mut self, frame: crate::effects_drawer::frames::Frame, clip: project::ClipId) {
+        let result = self.with_document(|d| {
+            let sequence = d.project().active_sequence;
+            match frame.command(d.project(), sequence, clip) {
+                Some(command) => d.apply(command),
+                None => Err(diag::AppError::new("That frame can't go there")
+                    .why("Frames go round a picture on a video track.")
+                    .fix("Drop it onto a video clip.")),
+            }
+        });
+        match result {
+            Ok(()) => {
+                self.selected = vec![clip];
+                self.status = format!("{} added: tune its effects in the inspector", frame.name());
+            }
+            Err(err) => self.errors.push(&err),
+        }
+    }
+
     /// Puts a transition of `kind` into `clip` from the clip before it, at
     /// the usual length (one undo step), and selects the clip so the
     /// inspector shows it.
@@ -122,14 +143,18 @@ impl Editor {
         p: &project::Project,
         being_changed: Option<project::Project>,
     ) -> Option<project::Project> {
-        let kind = self.drawer.effects.previewing?;
         let clip = crate::inspector::effects_target(p, &self.selected)?;
         let base = being_changed.as_ref().unwrap_or(p);
         let sequence = base.active_sequence;
-        Command::AddEffect { sequence, clip, kind }
-            .apply(base)
-            .ok()
-            .or(being_changed)
+        let command = match (
+            self.drawer.effects.previewing,
+            self.drawer.effects.previewing_frame,
+        ) {
+            (Some(kind), _) => Command::AddEffect { sequence, clip, kind },
+            (None, Some(frame)) => frame.command(base, sequence, clip)?,
+            (None, None) => return None,
+        };
+        command.apply(base).ok().or(being_changed)
     }
 
     /// The whole timeline as a scrub bar: the playhead, the region, a tick
@@ -242,6 +267,20 @@ impl Editor {
                     None => {
                         self.status =
                             "Select a picture to add the effect to, or drag it onto a clip".to_owned()
+                    }
+                }
+                None
+            }
+            Some(Picked::AddFrame(frame)) => {
+                let target = self
+                    .document
+                    .as_ref()
+                    .and_then(|d| crate::inspector::effects_target(d.project(), &self.selected));
+                match target {
+                    Some(clip) => self.add_frame(frame, clip),
+                    None => {
+                        self.status =
+                            "Select a picture to put the frame round, or drag it onto a clip".to_owned()
                     }
                 }
                 None
