@@ -18,6 +18,10 @@ use ui_kit::{DraggedEffect, DraggedTitle, DraggedTransition, Theme};
 fn title_line(style: TitleStyle) -> &'static str {
     match style {
         TitleStyle::LowerThird => "A name low on the left, on a dark band",
+        TitleStyle::LowerBar => "A name on a dark band with a coloured bar beside it",
+        TitleStyle::LowerLine => "A name underlined in colour, no band",
+        TitleStyle::LowerRight => "A name low on the right, on a dark band",
+        TitleStyle::Banner => "A band across the bottom with a coloured stripe, as on the news",
         TitleStyle::Centred => "Big words in the middle of the picture",
         TitleStyle::EndCard => "Words on a dark card filling the picture",
     }

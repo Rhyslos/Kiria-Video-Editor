@@ -19,10 +19,50 @@ pub enum TitleStyle {
     Centred,
     /// In the middle of a dark card filling the frame: the end.
     EndCard,
+    /// A lower third with a bar of its colour down its left side, its
+    /// words white (format 62).
+    LowerBar,
+    /// A lower third with no band, its name underlined in its colour, its
+    /// words white (format 62).
+    LowerLine,
+    /// A lower third on the right (format 62).
+    LowerRight,
+    /// A band across the whole bottom of the frame with a stripe of its
+    /// colour along its top, its words white, as on the news (format 62).
+    Banner,
 }
 
 impl TitleStyle {
-    pub const ALL: [TitleStyle; 3] = [TitleStyle::LowerThird, TitleStyle::Centred, TitleStyle::EndCard];
+    pub const ALL: [TitleStyle; 7] = [
+        TitleStyle::LowerThird,
+        TitleStyle::LowerBar,
+        TitleStyle::LowerLine,
+        TitleStyle::LowerRight,
+        TitleStyle::Banner,
+        TitleStyle::Centred,
+        TitleStyle::EndCard,
+    ];
+
+    /// Whether it sits low in the frame with a name and lines under it.
+    pub fn is_lower(self) -> bool {
+        matches!(
+            self,
+            TitleStyle::LowerThird
+                | TitleStyle::LowerBar
+                | TitleStyle::LowerLine
+                | TitleStyle::LowerRight
+                | TitleStyle::Banner
+        )
+    }
+
+    /// Whether its colour is an accent's (a bar, a line, a stripe), its
+    /// words white.
+    pub fn has_accent(self) -> bool {
+        matches!(
+            self,
+            TitleStyle::LowerBar | TitleStyle::LowerLine | TitleStyle::Banner
+        )
+    }
 
     /// Its name in the interface.
     pub fn name(self) -> &'static str {
@@ -30,13 +70,21 @@ impl TitleStyle {
             TitleStyle::LowerThird => "Lower third",
             TitleStyle::Centred => "Centred title",
             TitleStyle::EndCard => "End card",
+            TitleStyle::LowerBar => "Lower third, bar",
+            TitleStyle::LowerLine => "Lower third, line",
+            TitleStyle::LowerRight => "Lower third, right",
+            TitleStyle::Banner => "Banner",
         }
     }
 
     /// What a new one says.
     fn first_words(self) -> &'static str {
         match self {
-            TitleStyle::LowerThird => "Name\nWhat they do",
+            TitleStyle::LowerThird
+            | TitleStyle::LowerBar
+            | TitleStyle::LowerLine
+            | TitleStyle::LowerRight => "Name\nWhat they do",
+            TitleStyle::Banner => "Breaking: something happened\nMore about it",
             TitleStyle::Centred => "Title",
             TitleStyle::EndCard => "Thanks for watching",
         }
@@ -45,7 +93,11 @@ impl TitleStyle {
     /// How tall a new one's words are, in millionths of the frame's height.
     fn usual_size(self) -> i32 {
         match self {
-            TitleStyle::LowerThird => 50_000,
+            TitleStyle::LowerThird
+            | TitleStyle::LowerBar
+            | TitleStyle::LowerLine
+            | TitleStyle::LowerRight => 50_000,
+            TitleStyle::Banner => 45_000,
             TitleStyle::Centred => 100_000,
             TitleStyle::EndCard => 80_000,
         }
@@ -79,8 +131,13 @@ impl Title {
             text: style.first_words().to_owned(),
             style,
             size: style.usual_size(),
-            colour: [255, 255, 255],
-            backing: style != TitleStyle::Centred,
+            // An accent's colour: a warm orange.
+            colour: if style.has_accent() {
+                [255, 170, 0]
+            } else {
+                [255, 255, 255]
+            },
+            backing: !matches!(style, TitleStyle::Centred | TitleStyle::LowerLine),
         }
     }
 

@@ -517,6 +517,18 @@ fn rich_project() -> Project {
         title: Some(Box::new(words)),
         ..clip(lower_third, 0)
     });
+    // A banner from 46 s for 3 s (format 62).
+    let banner = p.allocate_id();
+    v2.clips.push_back(Clip {
+        media: project::MediaId::NONE,
+        start: Time::seconds(46),
+        source_in: Time::ZERO,
+        duration: Time::seconds(3),
+        link: None,
+        kind: project::ClipKind::Title,
+        title: Some(Box::new(project::Title::new(project::TitleStyle::Banner))),
+        ..clip(banner, 0)
+    });
     v3.clips.push_back(Clip {
         media: project::MediaId::NONE,
         start: Time::seconds(21),
@@ -1480,6 +1492,31 @@ fn the_current_sample_has_callouts_a_progress_bar_and_a_timer() {
     ] {
         assert!(names.contains(&name), "{name}");
     }
+}
+
+fn title_styles(project: &project::Project) -> Vec<project::TitleStyle> {
+    project
+        .sequences
+        .iter()
+        .flat_map(|s| s.tracks())
+        .flat_map(|t| t.clips.iter())
+        .filter_map(|c| c.title.as_ref().map(|t| t.style))
+        .collect()
+}
+
+#[test]
+fn the_current_sample_has_a_banner() {
+    let project = file::load(&sample_path(FORMAT_VERSION)).expect("the sample opens");
+    assert!(title_styles(&project).contains(&project::TitleStyle::Banner));
+}
+
+#[test]
+fn version_61_sample_has_no_banner() {
+    let project = file::load(&sample_path(61)).expect("the version 61 sample opens");
+    let styles = title_styles(&project);
+    assert!(
+        styles.contains(&project::TitleStyle::LowerThird) && !styles.contains(&project::TitleStyle::Banner)
+    );
 }
 
 #[test]

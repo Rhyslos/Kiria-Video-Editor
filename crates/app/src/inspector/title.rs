@@ -142,6 +142,7 @@ pub fn section(
             inspector::label_cell(ui, theme, "Band", inspector::LABEL_WIDTH);
             let what = match title.style {
                 TitleStyle::EndCard => "A dark card behind it",
+                TitleStyle::Banner => "A dark band across the frame behind it",
                 _ => "A dark band behind it",
             };
             if ui.checkbox(&mut title.backing, what).changed() {
