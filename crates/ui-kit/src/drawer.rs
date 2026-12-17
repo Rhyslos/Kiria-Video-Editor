@@ -67,9 +67,48 @@ pub fn tab_rect(page: Rect, beside_height: f32) -> Rect {
     Rect::from_min_size(page.min, vec2(EDGE_TAB_WIDTH, beside_height.max(0.0)))
 }
 
-/// The part of `rect` right of the edge tab: what sits beside the tab.
-pub fn beside_tab(rect: Rect) -> Rect {
-    Rect::from_min_max(pos2(rect.left() + EDGE_TAB_WIDTH, rect.top()), rect.max)
+/// Whether the drawer is docked open beside the viewer, as a panel of the
+/// page (the Dense layout), rather than sliding out over it from its edge
+/// tab.
+pub fn docked(m: &crate::layout::Metrics) -> bool {
+    m.dense
+}
+
+/// How much of the page's width the drawer's side takes: its edge tab, or
+/// the docked drawer and the gap after it.
+pub fn side_width(m: &crate::layout::Metrics) -> f32 {
+    match docked(m) {
+        true => DRAWER_WIDTH + m.panel_gap,
+        false => EDGE_TAB_WIDTH,
+    }
+}
+
+/// The part of `rect` right of the edge tab (or of the docked drawer):
+/// what sits beside it.
+pub fn beside_tab(rect: Rect, m: &crate::layout::Metrics) -> Rect {
+    Rect::from_min_max(pos2(rect.left() + side_width(m), rect.top()), rect.max)
+}
+
+/// Where the docked drawer is: down the page's left edge, as tall as the
+/// part of the page beside it.
+pub fn docked_rect(page: Rect, beside_height: f32) -> Rect {
+    Rect::from_min_size(page.min, vec2(DRAWER_WIDTH, beside_height.max(0.0)))
+}
+
+/// The docked drawer: a panel of the page at `rect`, filled by
+/// `add_contents`, what doesn't fit cut off at its edge.
+pub fn docked_panel<R>(ui: &mut Ui, theme: &Theme, rect: Rect, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.painter().rect_filled(rect, 0.0, theme.panel);
+    let inner = rect.shrink2(vec2(8.0, 4.0));
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(inner)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    child.set_clip_rect(inner.intersect(ui.clip_rect()));
+    child.set_min_size(inner.size());
+    child.set_max_size(inner.size());
+    add_contents(&mut child)
 }
 
 /// Where the open drawer floats: right of the edge tab, the page's whole
@@ -158,6 +197,23 @@ pub fn overlay<R>(
 mod tests {
     use super::*;
 
+    #[test]
+    fn dense_docks_the_drawer_beside_the_viewer() {
+        let dense = crate::layout::Metrics::DENSE;
+        assert!(docked(&dense) && !docked(&crate::layout::Metrics::STANDARD));
+        let beside = beside_tab(page(), &dense);
+        assert_eq!(beside.left(), page().left() + DRAWER_WIDTH + dense.panel_gap);
+        let panel = docked_rect(page(), 450.0);
+        assert_eq!(
+            (panel.left(), panel.width(), panel.height()),
+            (page().left(), DRAWER_WIDTH, 450.0)
+        );
+        assert!(
+            panel.right() < beside.left(),
+            "the drawer and the viewer don't overlap"
+        );
+    }
+
     fn page() -> Rect {
         Rect::from_min_size(pos2(16.0, 64.0), vec2(1400.0, 820.0))
     }
@@ -197,7 +253,7 @@ mod tests {
 
     #[test]
     fn content_beside_the_tab_starts_after_it() {
-        let beside = beside_tab(page());
+        let beside = beside_tab(page(), &crate::layout::Metrics::STANDARD);
         assert_eq!(beside.left(), page().left() + EDGE_TAB_WIDTH);
         assert_eq!(beside.right(), page().right());
         assert_eq!(beside.top(), page().top());

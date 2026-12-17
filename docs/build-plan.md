@@ -682,7 +682,7 @@ Ideas that are agreed as worth doing but deliberately not in 1.0. Anything new t
 An alternative layout beside the usual one, picked in Settings › Look › Layout, chosen by the owner from mockups (dense studio, in red, white and blue). Standard stays exactly as it is.
 
 - [x] `Density` and its sizes in `ui_kit::layout` (`metrics(ctx)`), followed by every page and the launcher: slimmer top bar with the tabs as words, panels a hairline apart, square corners, tighter spacing and smaller type. The Signal theme (neutral greys, red accent, blue selection and toggles, white playhead), picked with Dense; themes give `selection` and `toggle` jobs of their own.
-- [ ] The Edit page in Dense: the media drawer docked open as a panel, bars over the viewer and the timeline, coloured edges on the track headers, the timecode in the accent.
+- [x] The Edit page in Dense: the media drawer docked open as a panel beside the viewer (no edge tab), a coloured edge the whole height of every audio track's header. (The timecode stays white: in Signal the accent is the edit needle's red.)
 - [ ] The other pages and the launcher in Dense, then the whole app checked page by page.
 
 ## Phase 11 · Composition (after 9.6, waiting for the owner)

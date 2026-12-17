@@ -93,12 +93,28 @@ impl TimelineView {
             .role
             .and_then(|i| data.roles.get(i))
             .map(|(_, colour)| *colour);
-        if let Some(colour) = track.colour.or(role) {
-            let mark = Rect::from_min_max(
-                pos2(layout.header_x + headers::NAME_LEFT - 5.0, row.top() + 4.0),
-                pos2(layout.header_x + headers::NAME_LEFT - 2.0, row.bottom() - 4.0),
-            );
-            header_painter.rect_filled(mark, 1.5, colour);
+        // Dense: every audio track has one (its clips' colour when it has
+        // no other), the row's whole height.
+        let dense = crate::layout::metrics(ui.ctx()).dense;
+        let edge = match (dense, audio) {
+            (true, true) => {
+                let index = data.audio.iter().position(|t| t.id == track.id).unwrap_or(0);
+                Some(super::track_colour(track, index, true, theme.line_strong))
+            }
+            _ => None,
+        };
+        if let Some(colour) = track.colour.or(role).or(edge) {
+            let mark = match dense {
+                true => Rect::from_min_max(
+                    pos2(layout.header_x + headers::NAME_LEFT - 6.0, row.top() + 1.0),
+                    pos2(layout.header_x + headers::NAME_LEFT - 3.0, row.bottom() - 1.0),
+                ),
+                false => Rect::from_min_max(
+                    pos2(layout.header_x + headers::NAME_LEFT - 5.0, row.top() + 4.0),
+                    pos2(layout.header_x + headers::NAME_LEFT - 2.0, row.bottom() - 4.0),
+                ),
+            };
+            header_painter.rect_filled(mark, if dense { 0.0 } else { 1.5 }, colour);
         }
         // The short line about reading stops before the header's
         // buttons; pointing at it says the whole of it.
