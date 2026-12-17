@@ -1435,7 +1435,10 @@ fn section(ui: &mut egui::Ui, theme: &Theme, title: &str, add: impl FnOnce(&mut 
     egui::Frame::new()
         .fill(theme.panel)
         .stroke(egui::Stroke::new(1.0, theme.line))
-        .corner_radius(8)
+        .corner_radius({
+            let m = ui_kit::layout::metrics(ui.ctx());
+            if m.dense { m.panel_radius } else { 8 }
+        })
         .inner_margin(egui::Margin::symmetric(14, 12))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());

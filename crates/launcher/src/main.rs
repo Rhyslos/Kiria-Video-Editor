@@ -7,7 +7,7 @@
 //! newer version in the background and, with automatic updates on, downloads
 //! and verifies it; installing it arrives in Phase 3.
 //!
-//! Usage: `launcher --self-test` (answers and stops), `launcher --update-step <report file>` (one start's worth of updating without a window, see `drill.rs`), or `launcher [project file] [--no-update-check] [--smoke-test | --screenshot <file.png>] [--demo <count>] [--update-window <available | downloading | ready>] [--demo-crash] [--delete-dialog] [--graphics-warning]`.
+//! Usage: `launcher --self-test` (answers and stops), `launcher --update-step <report file>` (one start's worth of updating without a window, see `drill.rs`), or `launcher [project file] [--no-update-check] [--smoke-test | --screenshot <file.png>] [--demo <count>] [--demo-dense] [--update-window <available | downloading | ready>] [--demo-crash] [--delete-dialog] [--graphics-warning]`.
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
@@ -96,7 +96,7 @@ fn main() -> ExitCode {
     // also for a demo, which only reads them.
     let graphics_dir = dirs.as_ref().map_or_else(std::env::temp_dir, |d| d.data.clone());
     let data_dir = match options.demo {
-        Some(count) => match demo::prepare(count, options.demo_crash) {
+        Some(count) => match demo::prepare(count, options.demo_crash, options.demo_dense) {
             Ok(dir) => dir,
             Err(err) => {
                 eprintln!("{}", err.report());

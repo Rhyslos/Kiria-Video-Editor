@@ -154,7 +154,9 @@ impl Editor {
         let top = places.top;
         let top_h = top.height();
         let tools = egui::Rect::from_min_max(egui::pos2(top.right() - TOOLS_WIDTH, top.top()), top.max);
-        let viewer = egui::Rect::from_min_max(top.min, egui::pos2(tools.left() - GAP, top.bottom()));
+        let sizes = ui_kit::layout::metrics(ui.ctx());
+        let beside = if sizes.dense { sizes.panel_gap } else { GAP };
+        let viewer = egui::Rect::from_min_max(top.min, egui::pos2(tools.left() - beside, top.bottom()));
 
         // Top left: the viewer every page shares, with its transport.
         let needle = (!self.settings.edit_at_playhead).then_some(seq.edit_needle);
@@ -188,7 +190,7 @@ impl Editor {
         );
         let mut asks = egui::Frame::new()
             .fill(self.theme.panel)
-            .corner_radius(6)
+            .corner_radius(ui_kit::layout::metrics(ui.ctx()).panel_radius)
             .inner_margin(egui::Margin::symmetric(12, 10))
             .show(&mut panel, |ui| {
                 ui.set_min_size(tools.size() - egui::vec2(24.0, 20.0));

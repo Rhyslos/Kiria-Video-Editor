@@ -40,8 +40,9 @@ pub fn bin(data_dir: &Path) -> crate::delete::Bin {
 
 /// Makes the sample folder and returns the data folder to use.
 /// With `crash`, the editor is made to look as if it crashed with unsaved
-/// work in one of them, so the recovery window opens at start-up.
-pub fn prepare(count: usize, crash: bool) -> diag::Result<PathBuf> {
+/// work in one of them, so the recovery window opens at start-up. With
+/// `dense`, the editor's settings there ask for the Dense layout.
+pub fn prepare(count: usize, crash: bool, dense: bool) -> diag::Result<PathBuf> {
     let root = std::env::temp_dir().join(format!(
         "{}-launcher-demo-{}",
         brand::DATA_DIR_NAME,
@@ -68,6 +69,9 @@ pub fn prepare(count: usize, crash: bool) -> diag::Result<PathBuf> {
         default_project_folder: Some(projects.clone()),
     }
     .save(&data)?;
+    if dense {
+        std::fs::write(data.join("settings.ron"), "(layout: Dense, theme: Signal)").or_explain(explain)?;
+    }
 
     let now = project_index::now();
     for i in 0..count {

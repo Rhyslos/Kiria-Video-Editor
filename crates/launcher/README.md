@@ -42,7 +42,7 @@ If an editor didn't close properly last time (its session marker is still there 
 - with unsaved work in the project that was open: **Kiria closed unexpectedly** with **Recover and open**, **Open last save** (the work is kept beside the project as `<file>.journal.discarded-<YYYYMMDD-HHMMSS>`, a new file each time, and the editor says so when it opens) and **Not now**;
 - with nothing unsaved: a line under the header saying nothing was lost.
 
-The markers of crashed runs are then cleared so the editor doesn't mention it again. Cards of projects with unsaved crash work say so, and opening one asks the same question. `--demo 8 --demo-crash` shows the window with sample projects.
+The markers of crashed runs are then cleared so the editor doesn't mention it again. Cards of projects with unsaved crash work say so, and opening one asks the same question. `--demo 8 --demo-crash` shows the window with sample projects; `--demo-dense` shows them in the Dense layout.
 
 ## Graphics
 
