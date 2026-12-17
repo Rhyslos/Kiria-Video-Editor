@@ -92,17 +92,23 @@ pub fn toolbar(
                 ui.add_space(TOOLBAR_GAP);
             }
             let on = click.is_on(view);
+            // A tool in use is the accent's; a setting switched on is a
+            // toggle's.
+            let lit = match click {
+                ToolbarClick::Tool(_) => theme.accent,
+                _ => theme.toggle,
+            };
             let (rect, r) = ui.allocate_exact_size(size, Sense::click());
             let r = r.on_hover_text(tip(click));
             let fill = if on {
-                theme.accent.gamma_multiply(0.25)
+                lit.gamma_multiply(0.25)
             } else if r.hovered() {
                 theme.line
             } else {
                 Color32::TRANSPARENT
             };
             ui.painter().rect_filled(rect, 6.0, fill);
-            let colour = if on { theme.accent } else { theme.text_secondary };
+            let colour = if on { lit } else { theme.text_secondary };
             draw_icon(click, ui.painter(), rect.center(), colour);
             if r.clicked() {
                 clicked = Some(click);

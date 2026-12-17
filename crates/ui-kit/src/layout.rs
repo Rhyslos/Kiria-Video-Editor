@@ -21,15 +21,131 @@ pub const TOOLS_WIDTH: f32 = 610.0;
 /// The gap between a page's panels and what is between them.
 pub const PANEL_GAP: f32 = 12.0;
 
+/// How tightly the interface is laid out: a setting, the same in every
+/// program. Standard is the interface as it has always been; Dense packs
+/// more in: slimmer bars, panels docked edge to edge with a hairline
+/// between them, square corners and smaller type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Density {
+    #[default]
+    Standard,
+    Dense,
+}
+
+impl Density {
+    pub const ALL: [Density; 2] = [Density::Standard, Density::Dense];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Density::Standard => "Standard",
+            Density::Dense => "Dense",
+        }
+    }
+
+    pub fn metrics(self) -> Metrics {
+        match self {
+            Density::Standard => Metrics::STANDARD,
+            Density::Dense => Metrics::DENSE,
+        }
+    }
+}
+
+/// The sizes of one [`Density`]. Every page lays itself out from these
+/// (`metrics(ctx)`), never from numbers of its own.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Metrics {
+    pub dense: bool,
+    pub top_bar_height: f32,
+    pub right_panel_width: f32,
+    pub left_panel_width: f32,
+    /// Between a page's panels: a hairline of the background when dense.
+    pub panel_gap: f32,
+    /// The corners of panels.
+    pub panel_radius: u8,
+    /// The corners of buttons and fields.
+    pub widget_radius: u8,
+    /// Text sizes as a share of the toolkit's own.
+    pub text_scale: f32,
+}
+
+impl Metrics {
+    pub const STANDARD: Metrics = Metrics {
+        dense: false,
+        top_bar_height: TOP_BAR_HEIGHT,
+        right_panel_width: RIGHT_PANEL_WIDTH,
+        left_panel_width: LEFT_PANEL_WIDTH,
+        panel_gap: PANEL_GAP,
+        panel_radius: 6,
+        widget_radius: 6,
+        text_scale: 1.0,
+    };
+
+    pub const DENSE: Metrics = Metrics {
+        dense: true,
+        top_bar_height: 34.0,
+        right_panel_width: 272.0,
+        left_panel_width: 224.0,
+        panel_gap: 1.0,
+        panel_radius: 0,
+        widget_radius: 3,
+        text_scale: 0.92,
+    };
+}
+
+/// The sizes in use, as [`set_density`] last set them.
+pub fn metrics(ctx: &egui::Context) -> Metrics {
+    ctx.data(|d| d.get_temp::<Density>(density_id()))
+        .unwrap_or_default()
+        .metrics()
+}
+
+/// Lays the interface out at `density` from the next frame on: its sizes,
+/// and the spacing, corners and text size of every widget.
+pub fn set_density(ctx: &egui::Context, density: Density) {
+    ctx.data_mut(|d| d.insert_temp(density_id(), density));
+    let m = density.metrics();
+    ctx.all_styles_mut(|style| {
+        let usual = egui::style::Spacing::default();
+        let spacing = &mut style.spacing;
+        if m.dense {
+            spacing.item_spacing = egui::vec2(6.0, 3.0);
+            spacing.button_padding = egui::vec2(5.0, 1.0);
+            spacing.interact_size.y = 18.0;
+        } else {
+            spacing.item_spacing = usual.item_spacing;
+            spacing.button_padding = usual.button_padding;
+            spacing.interact_size.y = usual.interact_size.y;
+        }
+        let sizes = egui::Style::default().text_styles;
+        for (text, font) in style.text_styles.iter_mut() {
+            if let Some(usual) = sizes.get(text) {
+                font.size = usual.size * m.text_scale;
+            }
+        }
+        let corners = egui::CornerRadius::same(m.widget_radius);
+        let w = &mut style.visuals.widgets;
+        for state in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+            state.corner_radius = corners;
+        }
+    });
+}
+
+fn density_id() -> egui::Id {
+    egui::Id::unique("ui_kit::layout::density")
+}
+
 /// Where a window floating over a page may be: below the top bar, a
-/// [`PANEL_GAP`] in from every edge, so it never covers the page tabs and
-/// always fits on the screen (taller content scrolls inside it).
-pub fn window_area(screen: egui::Rect) -> egui::Rect {
-    let top = screen.top() + TOP_BAR_HEIGHT + PANEL_GAP;
+/// panel gap (a [`PANEL_GAP`] at least) in from every edge, so it never
+/// covers the page tabs and always fits on the screen (taller content
+/// scrolls inside it).
+pub fn window_area(screen: egui::Rect, m: &Metrics) -> egui::Rect {
+    let gap = m.panel_gap.max(PANEL_GAP);
+    let top = screen.top() + m.top_bar_height + gap;
     let area = egui::Rect::from_min_max(
-        egui::pos2(screen.left() + PANEL_GAP, top),
-        egui::pos2(screen.right() - PANEL_GAP, screen.bottom() - PANEL_GAP),
+        egui::pos2(screen.left() + gap, top),
+        egui::pos2(screen.right() - gap, screen.bottom() - gap),
     );
+
     // A screen too small for the gaps gets an area of no size below the bar.
     if area.is_positive() {
         area
@@ -49,9 +165,10 @@ pub fn panel(ui: &mut egui::Ui, theme: &crate::Theme, rect: egui::Rect, add: imp
             .max_rect(rect)
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
+    let radius = metrics(ui.ctx()).panel_radius;
     egui::Frame::new()
         .fill(theme.panel)
-        .corner_radius(6)
+        .corner_radius(radius)
         .inner_margin(egui::Margin::symmetric(12, 10))
         .show(&mut child, |ui| {
             ui.set_min_size(rect.size() - egui::vec2(24.0, 20.0));
@@ -63,8 +180,8 @@ pub fn panel(ui: &mut egui::Ui, theme: &crate::Theme, rect: egui::Rect, add: imp
 /// The x position the page tabs are centred on: the middle of the viewport,
 /// which is the window minus the right-hand panel. The play button sits on
 /// the same line.
-pub fn viewport_centre_x(window_width: f32) -> f32 {
-    (window_width - RIGHT_PANEL_WIDTH) / 2.0
+pub fn viewport_centre_x(window_width: f32, m: &Metrics) -> f32 {
+    (window_width - m.right_panel_width) / 2.0
 }
 
 /// The five pages, in tab order.
@@ -134,7 +251,7 @@ mod tests {
     fn floating_windows_fit_below_the_top_bar() {
         for (w, h) in [(1440.0, 900.0), (1280.0, 800.0)] {
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
-            let area = window_area(screen);
+            let area = window_area(screen, &Metrics::STANDARD);
             assert_eq!(area.top(), TOP_BAR_HEIGHT + PANEL_GAP);
             assert_eq!(area.bottom(), h - PANEL_GAP);
             assert!(screen.contains_rect(area));
@@ -143,17 +260,35 @@ mod tests {
                 "Settings gets its full width"
             );
         }
-        let tiny = window_area(egui::Rect::from_min_size(
-            egui::Pos2::ZERO,
-            egui::vec2(10.0, 30.0),
-        ));
+        let tiny = window_area(
+            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(10.0, 30.0)),
+            &Metrics::STANDARD,
+        );
         assert_eq!(tiny.size(), egui::Vec2::ZERO);
     }
 
     #[test]
     fn tabs_sit_over_the_viewport_centre() {
         // The mockups: a 1440 px window puts the tabs at x = 574.
-        assert_eq!(viewport_centre_x(1440.0), 574.0);
+        assert_eq!(viewport_centre_x(1440.0, &Metrics::STANDARD), 574.0);
+    }
+
+    #[test]
+    fn dense_is_set_for_the_context_and_standard_is_the_default() {
+        let ctx = egui::Context::default();
+        assert_eq!(metrics(&ctx), Metrics::STANDARD);
+        set_density(&ctx, Density::Dense);
+        assert_eq!(metrics(&ctx), Metrics::DENSE);
+        assert_eq!(ctx.style_of(egui::Theme::Dark).spacing.interact_size.y, 18.0);
+        set_density(&ctx, Density::Standard);
+        assert_eq!(metrics(&ctx), Metrics::STANDARD);
+        assert_eq!(
+            ctx.style_of(egui::Theme::Dark).spacing.interact_size.y,
+            egui::style::Spacing::default().interact_size.y
+        );
+        let m = Metrics::DENSE;
+        assert!(m.top_bar_height < Metrics::STANDARD.top_bar_height);
+        assert!(m.panel_gap < Metrics::STANDARD.panel_gap);
     }
 
     #[test]

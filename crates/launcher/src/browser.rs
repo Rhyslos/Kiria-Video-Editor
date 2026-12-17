@@ -76,6 +76,8 @@ struct RenameDialog {
 pub struct Start {
     pub data_dir: PathBuf,
     pub theme: ui_kit::ThemeName,
+    /// The layout picked in the editor's Settings.
+    pub density: ui_kit::layout::Density,
     /// The shortcuts changed in the editor, so Search and Settings are on
     /// the same keys here.
     pub shortcuts: ui_kit::shortcuts::SavedBindings,
@@ -107,6 +109,8 @@ pub struct Browser {
     theme: Theme,
     /// The theme's name, as Settings shows it (it follows the editor's).
     theme_name: ui_kit::ThemeName,
+    /// The layout, as Settings shows it (it follows the editor's).
+    density: ui_kit::layout::Density,
     data_dir: PathBuf,
     prefs: LauncherPrefs,
     index_file: PathBuf,
@@ -169,7 +173,7 @@ impl std::fmt::Debug for Browser {
 impl Browser {
     pub fn new(cc: &eframe::CreationContext<'_>, start: Start, opened: graphics::Opened) -> Browser {
         let ctx = &cc.egui_ctx;
-        ui_kit::setup(ctx, start.theme);
+        ui_kit::setup(ctx, start.theme, start.density);
         let index_file = start.data_dir.join(project_index::INDEX_FILE_NAME);
         let mut errors = ErrorCenter::default();
         let index = match Index::open(&index_file) {
@@ -203,6 +207,7 @@ impl Browser {
         let mut browser = Browser {
             theme: start.theme.theme(),
             theme_name: start.theme,
+            density: start.density,
             prefs: LauncherPrefs::load(&start.data_dir),
             data_dir: start.data_dir,
             index_file,
@@ -1238,8 +1243,9 @@ impl eframe::App for Browser {
         self.keyboard(&ctx);
 
         let mut settings = false;
+        let sizes = layout::metrics(&ctx);
         egui::Panel::top("title-bar")
-            .exact_size(layout::TOP_BAR_HEIGHT)
+            .exact_size(sizes.top_bar_height)
             .frame(egui::Frame::new().fill(self.theme.panel))
             .show(ui, |ui| {
                 settings = TitleBar {
@@ -1250,7 +1256,7 @@ impl eframe::App for Browser {
             });
         self.show_settings |= settings;
         egui::Panel::left("folders")
-            .exact_size(layout::LEFT_PANEL_WIDTH)
+            .exact_size(sizes.left_panel_width)
             .resizable(false)
             .frame(egui::Frame::new().fill(self.theme.panel))
             .show(ui, |ui| self.left_panel(ui));

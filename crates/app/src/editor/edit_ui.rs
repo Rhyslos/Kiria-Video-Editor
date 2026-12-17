@@ -4,9 +4,6 @@
 
 use super::*;
 
-/// Room between the viewer and the inspector beside it.
-const INSPECTOR_GAP: f32 = 12.0;
-
 /// The height of the full-screen viewer's scrub bar row.
 const FULL_SCREEN_SCRUB: f32 = 30.0;
 
@@ -709,7 +706,11 @@ impl Editor {
                 );
             }
         }));
-        ui.add_space(12.0);
+        ui.add_space(if layout::metrics(ui.ctx()).dense {
+            4.0
+        } else {
+            12.0
+        });
         // The inspector sits beside the viewer, as high as it is; the
         // timeline below runs the whole width of the page.
         let shared_height = ui.available_height();
@@ -720,13 +721,14 @@ impl Editor {
                 .top_height(shared_height, least_viewer, least_timeline);
         let top = ui_kit::drawer::beside_tab(ui.available_rect_before_wrap());
         let top = egui::Rect::from_min_size(top.min, egui::vec2(top.width(), viewer_height));
+        let sizes = layout::metrics(ui.ctx());
         let inspector_rect = egui::Rect::from_min_max(
-            egui::pos2(top.right() - layout::RIGHT_PANEL_WIDTH, top.top()),
+            egui::pos2(top.right() - sizes.right_panel_width, top.top()),
             top.right_bottom(),
         );
         let viewer_rect = egui::Rect::from_min_max(
             top.min,
-            egui::pos2(inspector_rect.left() - INSPECTOR_GAP, top.bottom()),
+            egui::pos2(inspector_rect.left() - sizes.panel_gap, top.bottom()),
         );
         if self.document.is_some() {
             let mut panel = ui.new_child(
@@ -737,14 +739,15 @@ impl Editor {
             // Nothing in it is drawn past its edge, over the timeline below,
             // however tall the timeline is made.
             panel.set_clip_rect(inspector_rect.intersect(ui.clip_rect()));
+            let (margin_x, margin_y) = if sizes.dense { (8, 6) } else { (12, 10) };
             egui::Frame::new()
                 .fill(self.theme.panel)
-                .corner_radius(6)
-                .inner_margin(egui::Margin::symmetric(12, 10))
+                .corner_radius(sizes.panel_radius)
+                .inner_margin(egui::Margin::symmetric(margin_x, margin_y))
                 .show(&mut panel, |ui| {
                     // Everything stays inside the panel: what doesn't fit
                     // scrolls, and nothing is drawn past its edge.
-                    let inner = inspector_rect.shrink2(egui::vec2(12.0, 10.0));
+                    let inner = inspector_rect.shrink2(egui::vec2(f32::from(margin_x), f32::from(margin_y)));
                     ui.set_min_size(inner.size());
                     ui.set_max_size(inner.size());
                     ui.set_clip_rect(ui.clip_rect().intersect(inner));

@@ -56,12 +56,19 @@ pub use video_picture::{ChromaLayout, ComposedPicture, PlaneTextures, Slot, Vide
 pub use viewer::PreviewQuality;
 
 /// Sets fonts and the theme. Call once at start-up and again when the theme changes.
-pub fn setup(ctx: &egui::Context, theme: ThemeName) {
+pub fn setup(ctx: &egui::Context, theme: ThemeName, density: layout::Density) {
     fonts::install(ctx);
-    theme.theme().apply(ctx);
+    look(ctx, &theme.theme(), density);
     // Ctrl with =, - and 0 belong to the shortcut table (they zoom the
     // viewer's picture), not to the toolkit's zoom of the whole interface.
     ctx.options_mut(|options| options.zoom_with_keyboard = false);
+}
+
+/// Puts `theme` and `density` on every widget from the next frame on: the
+/// theme's colours, then the density's spacing and corners over them.
+pub fn look(ctx: &egui::Context, theme: &Theme, density: layout::Density) {
+    theme.apply(ctx);
+    layout::set_density(ctx, density);
 }
 
 #[cfg(test)]
@@ -70,7 +77,11 @@ mod tests {
     fn the_keys_that_zoom_the_interface_are_left_to_the_shortcut_table() {
         let ctx = egui::Context::default();
         assert!(ctx.options(|o| o.zoom_with_keyboard), "on until set up");
-        super::setup(&ctx, super::ThemeName::default());
+        super::setup(
+            &ctx,
+            super::ThemeName::default(),
+            super::layout::Density::default(),
+        );
         assert!(!ctx.options(|o| o.zoom_with_keyboard));
     }
 }

@@ -49,9 +49,6 @@ pub use placing::{AddAt, Adding};
 /// The name the page asks the library index under.
 pub const ASKER: library::Asker = "library page";
 
-/// Room between the sidebar, the middle and the detail panel.
-const GAP: f32 = layout::PANEL_GAP;
-
 /// Counts and groups are worked out again at least this often, so proxy
 /// states that change on their own show.
 const FRESH_FOR: Duration = Duration::from_secs(1);
@@ -580,14 +577,15 @@ impl LibraryPage {
         );
         self.waiting = 0;
         let page = ui.available_rect_before_wrap();
-        let left = egui::Rect::from_min_size(page.min, egui::vec2(layout::LEFT_PANEL_WIDTH, page.height()));
+        let sizes = layout::metrics(ui.ctx());
+        let left = egui::Rect::from_min_size(page.min, egui::vec2(sizes.left_panel_width, page.height()));
         let right = egui::Rect::from_min_max(
-            egui::pos2(page.right() - layout::RIGHT_PANEL_WIDTH, page.top()),
+            egui::pos2(page.right() - sizes.right_panel_width, page.top()),
             page.max,
         );
         let middle = egui::Rect::from_min_max(
-            egui::pos2(left.right() + GAP, page.top()),
-            egui::pos2(right.left() - GAP, page.bottom()),
+            egui::pos2(left.right() + sizes.panel_gap, page.top()),
+            egui::pos2(right.left() - sizes.panel_gap, page.bottom()),
         );
         let facts = self.facts(about);
         let mut picked = Vec::new();

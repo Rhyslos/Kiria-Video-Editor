@@ -677,6 +677,14 @@ Ideas that are agreed as worth doing but deliberately not in 1.0. Anything new t
 - Plugin API.
 - Working on the same project together (sync, shared libraries).
 
+## Interface: Dense layout (December 2026, asked for by the owner)
+
+An alternative layout beside the usual one, picked in Settings › Look › Layout, chosen by the owner from mockups (dense studio, in red, white and blue). Standard stays exactly as it is.
+
+- [x] `Density` and its sizes in `ui_kit::layout` (`metrics(ctx)`), followed by every page and the launcher: slimmer top bar with the tabs as words, panels a hairline apart, square corners, tighter spacing and smaller type. The Signal theme (neutral greys, red accent, blue selection and toggles, white playhead), picked with Dense; themes give `selection` and `toggle` jobs of their own.
+- [ ] The Edit page in Dense: the media drawer docked open as a panel, bars over the viewer and the timeline, coloured edges on the track headers, the timecode in the accent.
+- [ ] The other pages and the launcher in Dense, then the whole app checked page by page.
+
 ## Phase 11 · Composition (after 9.6, waiting for the owner)
 
 The owner set this phase aside and then took it back in December 2026, in a new shape: the Composition page replaces the Color page, effects and grading in one page with the colour tools and the node graph a toggle apart (the selected node choosing what the settings show; a grade layer is a node). It is started only after 9.6, when the owner gives the go-ahead; the plan below is rewritten for that shape first.

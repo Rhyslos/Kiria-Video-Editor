@@ -598,7 +598,7 @@ pub fn window(ctx: &egui::Context, theme: &Theme, open: &mut bool, add: impl FnO
     if !*open {
         return;
     }
-    let area = crate::layout::window_area(ctx.content_rect());
+    let area = crate::layout::window_area(ctx.content_rect(), &crate::layout::metrics(ctx));
     let size = vec2(area.width().min(MAX_SIZE.x), area.height().min(MAX_SIZE.y));
     let rect = Rect::from_min_size(pos2(area.center().x - size.x / 2.0, area.top()), size);
     let id = Id::unique("settings-window");
@@ -705,7 +705,7 @@ mod tests {
     #[test]
     fn a_control_in_a_row_takes_its_click() {
         let ctx = egui::Context::default();
-        crate::setup(&ctx, crate::ThemeName::Ash);
+        crate::setup(&ctx, crate::ThemeName::Ash, crate::layout::Density::Standard);
         let mut view = SettingsView::default();
         view.open_at(CATEGORIES, "edit-at-playhead");
         let mut on = false;
@@ -759,7 +759,7 @@ mod tests {
     #[test]
     fn the_view_draws_every_row_of_the_open_tab_and_scrolls_to_the_one_asked_for() {
         let ctx = egui::Context::default();
-        crate::setup(&ctx, crate::ThemeName::Ash);
+        crate::setup(&ctx, crate::ThemeName::Ash, crate::layout::Density::Standard);
         let theme = Theme::ASH;
         let mut view = SettingsView::default();
         view.open_at(CATEGORIES, "click-moves");

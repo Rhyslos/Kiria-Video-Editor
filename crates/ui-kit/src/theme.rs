@@ -1,8 +1,9 @@
 //! Colour themes. Every colour in the interface comes from here.
 //!
 //! The interface itself stays neutral; colour is kept for content and
-//! status. The accent marks only the playhead, selection, the active tool and
-//! the main button.
+//! status. The accent marks the active tool, the page tab and the main
+//! button; `selection` marks what is selected and `toggle` what is
+//! switched on (the same as the accent in Ash and Carbon, blue in Signal).
 
 use egui::{Color32, CornerRadius, Stroke, Visuals};
 use serde::{Deserialize, Serialize};
@@ -15,15 +16,19 @@ pub enum ThemeName {
     Ash,
     /// Warm near-black with a copper accent.
     Carbon,
+    /// Neutral greys with a red accent, blue for what is selected and
+    /// switched on, and white for the playhead.
+    Signal,
 }
 
 impl ThemeName {
-    pub const ALL: [ThemeName; 2] = [ThemeName::Ash, ThemeName::Carbon];
+    pub const ALL: [ThemeName; 3] = [ThemeName::Ash, ThemeName::Carbon, ThemeName::Signal];
 
     pub fn label(self) -> &'static str {
         match self {
             ThemeName::Ash => "Ash",
             ThemeName::Carbon => "Carbon",
+            ThemeName::Signal => "Signal",
         }
     }
 
@@ -31,6 +36,7 @@ impl ThemeName {
         match self {
             ThemeName::Ash => Theme::ASH,
             ThemeName::Carbon => Theme::CARBON,
+            ThemeName::Signal => Theme::SIGNAL,
         }
     }
 }
@@ -64,6 +70,10 @@ pub struct Theme {
     pub card_edge: Color32,
     /// The thin line between rows inside a card.
     pub divider: Color32,
+    /// What is selected: a clip's outline, a chosen keyframe's box.
+    pub selection: Color32,
+    /// What is switched on: snapping, a track's lit buttons.
+    pub toggle: Color32,
 }
 
 /// Status colours mean the same thing in every theme.
@@ -202,6 +212,8 @@ impl Theme {
         card: hex(0x242527),
         card_edge: hex(0x37383B),
         divider: hex(0x2F3033),
+        selection: hex(0xEDE6D6),
+        toggle: hex(0xEDE6D6),
     };
 
     pub const CARBON: Theme = Theme {
@@ -221,6 +233,29 @@ impl Theme {
         card: hex(0x181715),
         card_edge: hex(0x2E2B28),
         divider: hex(0x252220),
+        selection: hex(0xD98A4E),
+        toggle: hex(0xD98A4E),
+    };
+
+    pub const SIGNAL: Theme = Theme {
+        bg: hex(0x050505),
+        panel: hex(0x151515),
+        raised: hex(0x1D1D1D),
+        viewport: hex(0x080808),
+        line: hex(0x262626),
+        line_strong: hex(0x3A3A3A),
+        active: hex(0x2E2E2E),
+        text: hex(0xEBEBEB),
+        text_secondary: hex(0xB8B8B8),
+        muted: hex(0x999999),
+        faint: hex(0x646464),
+        accent: hex(0xF0454B),
+        accent_ink: hex(0xFFFFFF),
+        card: hex(0x191919),
+        card_edge: hex(0x2D2D2D),
+        divider: hex(0x232323),
+        selection: hex(0x5AA9FF),
+        toggle: hex(0x5AA9FF),
     };
 
     /// Applies this theme to egui's widgets.
@@ -232,8 +267,8 @@ impl Theme {
         v.faint_bg_color = self.bg;
         v.override_text_color = Some(self.text);
         v.hyperlink_color = self.accent;
-        v.selection.bg_fill = self.accent.gamma_multiply(0.35);
-        v.selection.stroke = Stroke::new(1.0, self.accent);
+        v.selection.bg_fill = self.selection.gamma_multiply(0.35);
+        v.selection.stroke = Stroke::new(1.0, self.selection);
         v.window_stroke = Stroke::new(1.0, self.line_strong);
         v.window_corner_radius = CornerRadius::same(10);
         v.menu_corner_radius = CornerRadius::same(8);
@@ -270,6 +305,20 @@ mod tests {
     #[test]
     fn hex_unpacks_channels() {
         assert_eq!(hex(0x123456), Color32::from_rgb(0x12, 0x34, 0x56));
+    }
+
+    #[test]
+    fn ash_and_carbon_mark_everything_with_their_accent_and_signal_splits_it() {
+        for t in [Theme::ASH, Theme::CARBON] {
+            assert_eq!((t.selection, t.toggle), (t.accent, t.accent));
+        }
+        let s = Theme::SIGNAL;
+        assert_ne!(s.selection, s.accent, "what is selected is not the accent");
+        assert_eq!(s.toggle, s.selection);
+        // Neutral greys: no warm or cool cast.
+        for c in [s.bg, s.panel, s.raised, s.line, s.text, s.muted] {
+            assert!(c.r() == c.g() && c.g() == c.b(), "{c:?}");
+        }
     }
 
     #[test]
