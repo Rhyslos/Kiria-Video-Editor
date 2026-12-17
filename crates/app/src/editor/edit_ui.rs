@@ -224,13 +224,18 @@ impl Editor {
     /// it steps aside while a file dragged out of it is over the timeline,
     /// so the whole timeline can take the drop.
     pub(super) fn media_drawer(&mut self, ui: &mut egui::Ui, page: egui::Rect, tab: egui::Rect) {
-        let mut edge = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(tab)
-                .layout(egui::Layout::top_down(egui::Align::Min)),
-        );
-        if ui_kit::drawer::edge_tab(&mut edge, &self.theme, "Media", self.drawer.open).clicked() {
-            self.drawer.open = !self.drawer.open;
+        // Dense: docked open beside the viewer (`tab` is then its place),
+        // no edge tab, never closed by a click elsewhere.
+        let docked = ui_kit::drawer::docked(&layout::metrics(ui.ctx()));
+        if !docked {
+            let mut edge = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(tab)
+                    .layout(egui::Layout::top_down(egui::Align::Min)),
+            );
+            if ui_kit::drawer::edge_tab(&mut edge, &self.theme, "Media", self.drawer.open).clicked() {
+                self.drawer.open = !self.drawer.open;
+            }
         }
         let ctx = ui.ctx().clone();
         if let Some(err) = self.drawer.effects.recipe_dialog(&ctx, &self.theme) {
@@ -245,7 +250,7 @@ impl Editor {
                 move |_| recipes.save(&data_dir),
             ));
         }
-        if self.drawer.open && ui_kit::drawer::clicked_away(&ctx, tab) {
+        if !docked && self.drawer.open && ui_kit::drawer::clicked_away(&ctx, tab) {
             self.drawer.open = false;
         }
         let rect = ui_kit::drawer::drawer_rect(page);
@@ -258,7 +263,8 @@ impl Editor {
             self.drawer
                 .dialog(&ctx, &self.theme, d.project(), &self.global_labels.labels)
         });
-        let shown = ui_kit::drawer::shown(self.drawer.open, dragging_out, ctx.pointer_latest_pos(), keep);
+        let shown =
+            docked || ui_kit::drawer::shown(self.drawer.open, dragging_out, ctx.pointer_latest_pos(), keep);
         if !shown && named.is_none() {
             return;
         }
@@ -289,20 +295,27 @@ impl Editor {
         if let Some(document) = &self.document
             && shown
         {
-            picked = ui_kit::drawer::overlay(&ctx, theme, egui::Id::unique("media-drawer"), rect, |ui| {
-                let about = crate::media_drawer::About {
-                    found,
-                    missing,
-                    proxy,
-                    global: global_labels,
-                    new_files,
-                    picture_selected,
-                    recent_effects,
-                };
-                drawer.ui(ui, theme, document.project(), &about)
-            })
-            .inner
-            .or(picked);
+            let about = crate::media_drawer::About {
+                found,
+                missing,
+                proxy,
+                global: global_labels,
+                new_files,
+                picture_selected,
+                recent_effects,
+            };
+            let asked = match docked {
+                true => ui_kit::drawer::docked_panel(ui, theme, tab, |ui| {
+                    drawer.ui(ui, theme, document.project(), &about)
+                }),
+                false => {
+                    ui_kit::drawer::overlay(&ctx, theme, egui::Id::unique("media-drawer"), rect, |ui| {
+                        drawer.ui(ui, theme, document.project(), &about)
+                    })
+                    .inner
+                }
+            };
+            picked = asked.or(picked);
         }
         use crate::media_drawer::Picked;
         let picked = match picked {
@@ -654,7 +667,7 @@ impl Editor {
         let mut tabs_events = Vec::new();
         let shortcut = self.shortcuts.keys_for(Action::Import);
         let beside = egui::UiBuilder::new()
-            .max_rect(ui_kit::drawer::beside_tab(page))
+            .max_rect(ui_kit::drawer::beside_tab(page, &layout::metrics(ui.ctx())))
             .layout(egui::Layout::top_down(egui::Align::Min));
         ui.scope_builder(beside, |ui| ui.horizontal(|ui| {
             let button = ui_kit::accent_button(ui, &self.theme, "Import media…").on_hover_text(&shortcut);
@@ -719,7 +732,7 @@ impl Editor {
             self.settings
                 .viewer_split
                 .top_height(shared_height, least_viewer, least_timeline);
-        let top = ui_kit::drawer::beside_tab(ui.available_rect_before_wrap());
+        let top = ui_kit::drawer::beside_tab(ui.available_rect_before_wrap(), &layout::metrics(ui.ctx()));
         let top = egui::Rect::from_min_size(top.min, egui::vec2(top.width(), viewer_height));
         let sizes = layout::metrics(ui.ctx());
         let inspector_rect = egui::Rect::from_min_max(
@@ -757,7 +770,10 @@ impl Editor {
         self.media_drawer(
             ui,
             page,
-            ui_kit::drawer::tab_rect(page, top.bottom() - page.top()),
+            match ui_kit::drawer::docked(&sizes) {
+                true => ui_kit::drawer::docked_rect(page, top.bottom() - page.top()),
+                false => ui_kit::drawer::tab_rect(page, top.bottom() - page.top()),
+            },
         );
         let Some(document) = &self.document else { return };
         let p = document.project();
