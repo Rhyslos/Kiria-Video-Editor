@@ -12,6 +12,8 @@ pub struct Options {
     pub demo: Option<usize>,
     /// With `--demo`: pretend the editor crashed with unsaved work (screenshots of the recovery window).
     pub demo_crash: bool,
+    /// With `--demo`: the samples looked at in the Dense layout (screenshots of it).
+    pub demo_dense: bool,
     /// Open the update window at this step with a sample version (screenshots).
     pub update_window: Option<UpdatePreview>,
     /// Show the question about a failed start with Vulkan (screenshots).
@@ -69,6 +71,7 @@ impl Options {
                     options.check_updates = false;
                 }
                 "--demo-crash" => options.demo_crash = true,
+                "--demo-dense" => options.demo_dense = true,
                 "--update-step" => {
                     let report = args
                         .next()
@@ -147,6 +150,8 @@ mod tests {
         assert!(parse(&["--update-window", "later"]).is_err());
         assert!(parse(&["--demo", "3", "--delete-dialog"]).unwrap().delete_dialog);
         assert!(!plain.delete_dialog);
+        assert!(parse(&["--demo", "3", "--demo-dense"]).unwrap().demo_dense);
+        assert!(!plain.demo_dense);
         assert!(parse(&["--nope"]).is_err());
     }
 }

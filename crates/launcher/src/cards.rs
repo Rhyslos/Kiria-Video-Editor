@@ -67,19 +67,25 @@ pub fn grid(
 ) -> Vec<CardAction> {
     let mut actions = Vec::new();
     let width = ui.available_width();
-    let card_width = ((width - GAP * (COLUMNS as f32 - 1.0)) / COLUMNS as f32)
+    // Dense: the cards closer together.
+    let gap = if ui_kit::layout::metrics(ui.ctx()).dense {
+        8.0
+    } else {
+        GAP
+    };
+    let card_width = ((width - gap * (COLUMNS as f32 - 1.0)) / COLUMNS as f32)
         .floor()
         .max(120.0);
     let thumb_height = (card_width * 9.0 / 16.0).round();
     let row_height = thumb_height + TEXT_HEIGHT;
     let rows = projects.len().div_ceil(COLUMNS);
-    ui.spacing_mut().item_spacing.y = GAP;
+    ui.spacing_mut().item_spacing.y = gap;
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show_rows(ui, row_height, rows, |ui, range| {
             for row in range {
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = GAP;
+                    ui.spacing_mut().item_spacing.x = gap;
                     for entry in projects.iter().skip(row * COLUMNS).take(COLUMNS) {
                         let is_selected = selected == Some(entry.path.as_path());
                         let note = notes.get(&entry.path).copied().unwrap_or_default();

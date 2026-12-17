@@ -51,15 +51,18 @@ impl Editor {
             _ => 230.0,
         };
         let timeline_h = (page.height() * 0.26).clamp(150.0, 320.0);
-        let top_h = (page.height() - tools_h - timeline_h - 2.0 * GAP).max(200.0);
+        let sizes = ui_kit::layout::metrics(ui.ctx());
+        // Dense: the panels a hairline apart.
+        let gap = if sizes.dense { sizes.panel_gap } else { GAP };
+        let top_h = (page.height() - tools_h - timeline_h - 2.0 * gap).max(200.0);
         let top = egui::Rect::from_min_size(page.min, egui::vec2(page.width(), top_h));
         let bar = egui::Rect::from_min_max(egui::pos2(top.right() - BAR_WIDTH, top.top()), top.max);
-        let viewer = egui::Rect::from_min_max(top.min, egui::pos2(bar.left() - GAP, top.bottom()));
+        let viewer = egui::Rect::from_min_max(top.min, egui::pos2(bar.left() - gap, top.bottom()));
         let tools = egui::Rect::from_min_size(
-            egui::pos2(page.left(), top.bottom() + GAP),
+            egui::pos2(page.left(), top.bottom() + gap),
             egui::vec2(page.width(), tools_h),
         );
-        let timeline = egui::Rect::from_min_max(egui::pos2(page.left(), tools.bottom() + GAP), page.max);
+        let timeline = egui::Rect::from_min_max(egui::pos2(page.left(), tools.bottom() + gap), page.max);
 
         let graded = graded_id.and_then(|id| {
             seq.video_tracks
@@ -214,7 +217,7 @@ impl Editor {
         };
         let frame = egui::Frame::new()
             .fill(self.theme.panel)
-            .corner_radius(6)
+            .corner_radius(ui_kit::layout::metrics(ui.ctx()).panel_radius)
             .inner_margin(egui::Margin::symmetric(12, 10));
         let mut right = panel(ui, bar);
         frame.show(&mut right, |ui| {
