@@ -321,7 +321,7 @@ impl Editor {
         let automation = automation.for_project(project.is_some());
         let mut settings = settings;
         script::settings(&mut settings, &automation.audio);
-        ui_kit::setup(&cc.egui_ctx, settings.theme);
+        ui_kit::setup(&cc.egui_ctx, settings.theme, settings.layout);
         let machine = jobs::Machine::detect();
         let jobs = JobSystem::new(settings.resources.resolve(&machine));
         let mut errors = ErrorCenter::default();
@@ -1831,15 +1831,21 @@ impl eframe::App for Editor {
                 .frame(egui::Frame::new().fill(egui::Color32::BLACK))
                 .show(ui, |ui| self.full_screen_viewer(ui));
         } else {
+            let sizes = layout::metrics(&ctx);
             egui::Panel::top("top-bar")
-                .exact_size(layout::TOP_BAR_HEIGHT)
+                .exact_size(sizes.top_bar_height)
                 .frame(egui::Frame::new().fill(self.theme.panel))
                 .show(ui, |ui| self.top_bar(ui));
             egui::CentralPanel::default()
                 .frame(
                     egui::Frame::new()
                         .fill(self.theme.bg)
-                        .inner_margin(egui::Margin::same(16)),
+                        // Dense: the page's panels close to the window's
+                        // edges.
+                        .inner_margin(match sizes.dense {
+                            true => egui::Margin::symmetric(6, 4),
+                            false => egui::Margin::same(16),
+                        }),
                 )
                 .show(ui, |ui| self.page(ui));
         }

@@ -576,7 +576,7 @@ mod tests {
     #[test]
     fn enter_runs_the_first_result_and_escape_closes() {
         let ctx = egui::Context::default();
-        ui_kit::setup(&ctx, ui_kit::ThemeName::Ash);
+        ui_kit::setup(&ctx, ui_kit::ThemeName::Ash, ui_kit::layout::Density::Standard);
         let table = ShortcutTable::default();
         let mut text = String::new();
         let hits = results("package", &table, None, &[], |_| String::new(), None, None);
@@ -618,7 +618,7 @@ mod tests {
     #[test]
     fn a_click_outside_closes_it() {
         let ctx = egui::Context::default();
-        ui_kit::setup(&ctx, ui_kit::ThemeName::Ash);
+        ui_kit::setup(&ctx, ui_kit::ThemeName::Ash, ui_kit::layout::Density::Standard);
         let mut text = String::new();
         run(&ctx, Vec::new(), &mut text, &[]);
         run(&ctx, Vec::new(), &mut text, &[]);

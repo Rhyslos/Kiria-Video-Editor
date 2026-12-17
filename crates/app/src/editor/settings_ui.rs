@@ -13,6 +13,7 @@ use ui_kit::settings::{Category, Section, Setting};
 /// Rows of the editor's Settings, by id: what other parts open Settings at
 /// (`Editor::open_settings_at`; the search's "proxy" finds `PROXIES`).
 pub const THEME: &str = "theme";
+pub const LAYOUT: &str = "layout";
 pub const EDIT_AT_PLAYHEAD: &str = "edit-at-playhead";
 pub const CLICK_MOVES: &str = "click-moves";
 pub const CUT_CLOSES_GAP: &str = "cut-closes-gap";
@@ -54,7 +55,13 @@ pub const CATEGORIES: &[Category] = &[
             title: "Appearance",
             settings: &[
                 Setting::new(THEME, "Theme", "The colours of every window, the launcher's too.")
-                    .keywords("ash carbon dark colour color appearance"),
+                    .keywords("ash carbon signal dark colour color appearance red blue"),
+                Setting::new(
+                    LAYOUT,
+                    "Layout",
+                    "Dense packs more in: slimmer bars, panels edge to edge, smaller type. Picking it also picks the Signal theme.",
+                )
+                .keywords("dense compact standard density spacing size panels"),
             ],
         }],
     },
@@ -406,6 +413,13 @@ impl Editor {
                         let options: Vec<_> = ui_kit::ThemeName::ALL.iter().map(|t| (*t, t.label())).collect();
                         ui_kit::settings::segmented(row.ui, row.theme, &mut s.theme, &options);
                     }
+                    LAYOUT => {
+                        use ui_kit::layout::Density;
+                        let options: Vec<_> = Density::ALL.iter().map(|d| (*d, d.label())).collect();
+                        let mut picked = s.layout;
+                        ui_kit::settings::segmented(row.ui, row.theme, &mut picked, &options);
+                        s.set_layout(picked);
+                    }
                     EDIT_AT_PLAYHEAD => {
                         ui_kit::settings::toggle(row.ui, row.theme, &mut s.edit_at_playhead);
                     }
@@ -616,9 +630,9 @@ impl Editor {
             self.proxies.clearing();
         }
         if let Some(before) = before.filter(|before| self.settings != *before) {
-            if self.settings.theme != before.theme {
+            if self.settings.theme != before.theme || self.settings.layout != before.layout {
                 self.theme = self.settings.theme.theme();
-                self.theme.apply(ctx);
+                ui_kit::look(ctx, &self.theme, self.settings.layout);
             }
             self.proxies.set_mode(self.settings.proxies);
             // On asks for a proxy for every video file: those cleared on
@@ -801,6 +815,7 @@ mod tests {
     fn settings_open_at_any_of_their_rows() {
         for id in [
             THEME,
+            LAYOUT,
             PROXIES,
             WORKER_THREADS,
             DISK_CACHE,

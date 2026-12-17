@@ -425,7 +425,7 @@ pub(super) fn target_tab(ui: &mut Ui, theme: &Theme, track: &TimelineTrack, rect
         });
     let p = ui.painter();
     let fill = match on {
-        true => theme.accent,
+        true => theme.toggle,
         false if r.hovered() => theme.line_strong,
         false => theme.line,
     };

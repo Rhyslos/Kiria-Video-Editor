@@ -298,14 +298,15 @@ impl ExportPage {
         }
 
         let page = ui.available_rect_before_wrap();
-        let gap = layout::PANEL_GAP;
+        let sizes = layout::metrics(ui.ctx());
+        let gap = sizes.panel_gap;
         let top_bottom = page.bottom() - QUEUE_HEIGHT - gap;
         let left = egui::Rect::from_min_max(
             page.min,
-            egui::pos2(page.left() + layout::LEFT_PANEL_WIDTH, top_bottom),
+            egui::pos2(page.left() + sizes.left_panel_width, top_bottom),
         );
         let right = egui::Rect::from_min_max(
-            egui::pos2(page.right() - layout::RIGHT_PANEL_WIDTH, page.top()),
+            egui::pos2(page.right() - sizes.right_panel_width, page.top()),
             egui::pos2(page.right(), top_bottom),
         );
         let middle = egui::Rect::from_min_max(

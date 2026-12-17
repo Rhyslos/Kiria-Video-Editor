@@ -236,6 +236,7 @@ fn browse(
     let shared = editor_settings(&data_dir);
     let start = Start {
         theme: shared.theme,
+        density: shared.layout,
         shortcuts: shared.shortcuts,
         data_dir: data_dir.clone(),
         check_updates: options.check_updates,
@@ -418,11 +419,13 @@ fn update_in_background(data_dir: &Path) {
 }
 
 /// What the launcher shares with the editor's Settings, so both windows
-/// look and answer alike: the theme, and the shortcuts changed there.
+/// look and answer alike: the theme and layout, and the shortcuts changed
+/// there.
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
 struct EditorSettings {
     theme: ui_kit::ThemeName,
+    layout: ui_kit::layout::Density,
     shortcuts: ui_kit::shortcuts::SavedBindings,
 }
 
@@ -440,6 +443,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let shared = super::editor_settings(tmp.path());
         assert_eq!(shared.theme, ui_kit::ThemeName::default(), "no settings yet");
+        assert_eq!(shared.layout, ui_kit::layout::Density::Standard);
         assert_eq!(
             ui_kit::ShortcutTable::restored(&shared.shortcuts),
             ui_kit::ShortcutTable::default()
@@ -447,11 +451,12 @@ mod tests {
 
         std::fs::write(
             tmp.path().join("settings.ron"),
-            "(theme: Carbon, edit_at_playhead: true, shortcuts: [(command: \"Search\", nth: 0, keys: Some(\"Ctrl+F\"))])",
+            "(theme: Carbon, layout: Dense, edit_at_playhead: true, shortcuts: [(command: \"Search\", nth: 0, keys: Some(\"Ctrl+F\"))])",
         )
         .unwrap();
         let shared = super::editor_settings(tmp.path());
         assert_eq!(shared.theme, ui_kit::ThemeName::Carbon);
+        assert_eq!(shared.layout, ui_kit::layout::Density::Dense);
         let table = ui_kit::ShortcutTable::restored(&shared.shortcuts);
         assert_eq!(table.keys_for(ui_kit::Action::Search), "Ctrl+F");
         assert_eq!(table.keys_for(ui_kit::Action::OpenSettings), "Ctrl+Comma");

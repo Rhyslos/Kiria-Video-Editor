@@ -164,7 +164,7 @@ impl TimelineView {
         self.draw_transitions(theme, clip_painter, track, *row, left);
         if let Some(gap) = self.gap.filter(|g| g.track == track.id) {
             let (x0, x1) = (self.x_of(left, gap.start), self.x_of(left, gap.end));
-            gaps::draw(clip_painter, *row, x0, x1, theme.accent);
+            gaps::draw(clip_painter, *row, x0, x1, theme.selection);
         }
         if audio && full {
             let row_band = Rect::from_min_max(
@@ -314,14 +314,14 @@ impl TimelineView {
             let x_of = |t: f64| self.x_of(left, t + shift);
             let chosen = self.chosen_marks.of(clip.id, &clip.keyframes, fps);
             let look = keyframes::MarksLook {
-                colour: theme.accent,
+                colour: theme.selection,
                 chosen: &chosen,
                 drag: self.mark_drag.as_ref().filter(|d| d.clip == clip.id),
                 fps,
             };
             // A box being dragged goes under the marks it chooses.
             if let Some(chosen_box) = self.mark_box.as_ref().filter(|b| b.clip == clip.id) {
-                keyframes::draw_box(clip_painter, r, chosen_box, x_of, theme.accent);
+                keyframes::draw_box(clip_painter, r, chosen_box, x_of, theme.selection);
             }
             keyframes::draw(clip_painter, r, &clip.keyframes, x_of, look);
         }
@@ -649,7 +649,12 @@ fn draw_clip_marks(p: &egui::Painter, theme: &Theme, r: Rect, clip: &TimelineCli
         p.circle_filled(pos2(r.left() + 7.0, r.bottom() - 7.0), 3.0, theme.accent);
     }
     if clip.selected {
-        p.rect_stroke(r, 4.0, Stroke::new(2.0, theme.accent), egui::StrokeKind::Inside);
+        p.rect_stroke(
+            r,
+            4.0,
+            Stroke::new(2.0, theme.selection),
+            egui::StrokeKind::Inside,
+        );
     }
     if r.width() > 30.0 {
         let text = if clip.missing {

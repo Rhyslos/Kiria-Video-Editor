@@ -502,7 +502,7 @@ mod tests {
         organiser.ask_label(files.clone());
         assert!(organiser.naming.is_some());
         let ctx = egui::Context::default();
-        ui_kit::setup(&ctx, ui_kit::ThemeName::Ash);
+        ui_kit::setup(&ctx, ui_kit::ThemeName::Ash, ui_kit::layout::Density::Standard);
         let theme = ui_kit::ThemeName::Ash.theme();
         let global = GlobalLabels::default();
         let mut run = |events: Vec<egui::Event>| {

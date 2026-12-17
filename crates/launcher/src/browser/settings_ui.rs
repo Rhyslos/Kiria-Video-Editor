@@ -11,6 +11,7 @@ const CHANNEL: &str = "update-channel";
 const AUTOMATIC: &str = "automatic-updates";
 const NEW_PROJECTS: &str = "new-projects-folder";
 const THEME: &str = "theme";
+const LAYOUT: &str = "layout";
 const DIAGNOSTICS: &str = "diagnostics";
 const LOG_FOLDER: &str = "log-folder";
 
@@ -64,12 +65,20 @@ pub const CATEGORIES: &[Category] = &[
         sections: &[Section {
             id: "appearance",
             title: "Appearance",
-            settings: &[Setting::new(
-                THEME,
-                "Theme",
-                "Follows the editor's Settings, where it is chosen.",
-            )
-            .keywords("ash carbon dark colour color appearance")],
+            settings: &[
+                Setting::new(
+                    THEME,
+                    "Theme",
+                    "Follows the editor's Settings, where it is chosen.",
+                )
+                .keywords("ash carbon signal dark colour color appearance"),
+                Setting::new(
+                    LAYOUT,
+                    "Layout",
+                    "Follows the editor's Settings, where it is chosen.",
+                )
+                .keywords("dense compact standard density spacing"),
+            ],
         }],
     },
     Category {
@@ -157,6 +166,9 @@ impl Browser {
                     }
                     THEME => {
                         ui_kit::settings::value(row.ui, row.theme, self.theme_name.label());
+                    }
+                    LAYOUT => {
+                        ui_kit::settings::value(row.ui, row.theme, self.density.label());
                     }
                     DIAGNOSTICS => {
                         if ui_kit::settings::action(row.ui, "Open…").clicked() {

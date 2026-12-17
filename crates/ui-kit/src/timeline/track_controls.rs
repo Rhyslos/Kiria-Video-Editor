@@ -363,7 +363,7 @@ impl TimelineView {
                 "Effects: click to add an EQ, compressor, clean-up and more on the Audio page"
             });
         let fill = match track.effects_on {
-            true => theme.accent,
+            true => theme.toggle,
             false if r.hovered() => theme.line_strong,
             false => theme.line,
         };
@@ -475,7 +475,7 @@ impl TimelineView {
                 "Level lines: show a line across each clip of this track, to drag its volume up or down"
             });
         let fill = match on {
-            true => theme.accent,
+            true => theme.toggle,
             false if r.hovered() => theme.line_strong,
             false => theme.line,
         };
@@ -518,7 +518,7 @@ impl TimelineView {
                 .on_hover_text(tip);
             let fill = match (on, i) {
                 (true, 0) => crate::status::WARNING,
-                (true, _) => theme.accent,
+                (true, _) => theme.toggle,
                 _ if r.hovered() => theme.line_strong,
                 _ => theme.line,
             };

@@ -189,7 +189,7 @@ mod tests {
     #[test]
     fn typing_goes_into_the_name_and_never_to_shortcuts() {
         let ctx = Context::default();
-        crate::setup(&ctx, crate::ThemeName::Ash);
+        crate::setup(&ctx, crate::ThemeName::Ash, crate::layout::Density::Standard);
         let mut ask = NameAsk::new("New label", "");
         assert_eq!(frame(&ctx, Vec::new(), &mut ask), None);
         // The field has the keys from the next frame on.
@@ -220,7 +220,7 @@ mod tests {
     #[test]
     fn escape_cancels_and_an_empty_name_is_not_given() {
         let ctx = Context::default();
-        crate::setup(&ctx, crate::ThemeName::Ash);
+        crate::setup(&ctx, crate::ThemeName::Ash, crate::layout::Density::Standard);
         let mut ask = NameAsk::new("New list", "   ");
         frame(&ctx, Vec::new(), &mut ask);
         assert_eq!(frame(&ctx, key(Key::Enter), &mut ask), None, "only spaces");

@@ -85,6 +85,8 @@ fn older_keyboard<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<La
 #[serde(default)]
 pub struct Settings {
     pub theme: ThemeName,
+    /// How tightly every window is laid out (Look › Layout).
+    pub layout: ui_kit::layout::Density,
     pub resources: jobs::Budgets,
     /// Merge the red edit needle into the playhead.
     pub edit_at_playhead: bool,
@@ -322,6 +324,16 @@ impl JumpPicture {
 }
 
 impl Settings {
+    /// Lays every window out at `density`. Switching to Dense also picks
+    /// the Signal theme (its colours were made for it); the theme can be
+    /// changed again afterwards.
+    pub fn set_layout(&mut self, density: ui_kit::layout::Density) {
+        if density != self.layout && density == ui_kit::layout::Density::Dense {
+            self.theme = ThemeName::Signal;
+        }
+        self.layout = density;
+    }
+
     /// How sound is drawn on every page: the waveform settings together.
     pub fn wave_settings(&self) -> ui_kit::timeline::wave_look::WaveSettings {
         ui_kit::timeline::wave_look::WaveSettings {
@@ -586,6 +598,23 @@ mod tests {
         // Settings written before the switch existed read it as off.
         let old: Settings = ron::from_str("(edit_at_playhead: true)").unwrap();
         assert!(!old.picture_handles);
+    }
+
+    #[test]
+    fn dense_brings_the_signal_theme_and_standard_keeps_the_theme() {
+        use ui_kit::layout::Density;
+        let mut s = Settings::default();
+        assert_eq!(s.layout, Density::Standard);
+        s.set_layout(Density::Dense);
+        assert_eq!((s.layout, s.theme), (Density::Dense, ThemeName::Signal));
+        s.theme = ThemeName::Ash;
+        s.set_layout(Density::Dense);
+        assert_eq!(s.theme, ThemeName::Ash, "picking it again changes nothing");
+        s.set_layout(Density::Standard);
+        assert_eq!((s.layout, s.theme), (Density::Standard, ThemeName::Ash));
+        // Settings written before the layout existed are Standard.
+        let old: Settings = ron::from_str("(theme: Carbon)").unwrap();
+        assert_eq!(old.layout, Density::Standard);
     }
 
     #[test]

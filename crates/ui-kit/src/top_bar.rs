@@ -3,7 +3,7 @@
 //! settings on the right.
 
 use crate::fonts;
-use crate::layout::{Page, TOP_BAR_HEIGHT, viewport_centre_x};
+use crate::layout::{Page, viewport_centre_x};
 use crate::theme::Theme;
 use egui::{Align, Align2, CornerRadius, FontId, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 
@@ -35,29 +35,38 @@ const TAB_HEIGHT: f32 = 30.0;
 const TAB_PADDING: f32 = 16.0;
 
 impl TopBar<'_> {
-    /// Draws the bar into `ui`, which should be a top panel of [`TOP_BAR_HEIGHT`].
+    /// Draws the bar into `ui`, which should be a top panel of the
+    /// layout's `top_bar_height`. Dense: the name and subtitle on one line,
+    /// the tabs as words with a line under the open one.
     pub fn show(&self, ui: &mut Ui, theme: &Theme) -> TopBarClicks {
         let mut clicks = TopBarClicks::default();
         let full = ui.max_rect();
         let window_width = ui.ctx().content_rect().width();
+        let sizes = crate::layout::metrics(ui.ctx());
 
         // Left: logo mark, name and subtitle.
-        let left = Rect::from_min_size(full.min, vec2(full.width() / 3.0, TOP_BAR_HEIGHT));
+        let left = Rect::from_min_size(full.min, vec2(full.width() / 3.0, sizes.top_bar_height));
+        let inset = if sizes.dense { 10.0 } else { 16.0 };
         ui.scope_builder(
-            egui::UiBuilder::new().max_rect(left.shrink2(vec2(16.0, 0.0))),
+            egui::UiBuilder::new().max_rect(left.shrink2(vec2(inset, 0.0))),
             |ui| {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     logo_mark(ui, theme);
                     ui.add_space(6.0);
-                    ui.vertical(|ui| {
-                        ui.add_space(7.0);
-                        ui.label(
-                            RichText::new(self.project_name)
-                                .family(fonts::semibold())
-                                .size(13.0),
-                        );
+                    let name = RichText::new(self.project_name)
+                        .family(fonts::semibold())
+                        .size(if sizes.dense { 12.0 } else { 13.0 });
+                    if sizes.dense {
+                        ui.label(name);
+                        ui.add_space(4.0);
                         ui.label(RichText::new(self.subtitle).size(11.0).color(theme.muted));
-                    });
+                    } else {
+                        ui.vertical(|ui| {
+                            ui.add_space(7.0);
+                            ui.label(name);
+                            ui.label(RichText::new(self.subtitle).size(11.0).color(theme.muted));
+                        });
+                    }
                 });
             },
         );
@@ -75,15 +84,34 @@ impl TopBar<'_> {
             })
             .collect();
         let group_width = widths.iter().sum::<f32>() + 2.0 * (Page::ALL.len() as f32 - 1.0) + 6.0;
-        let centre = pos2(full.min.x + viewport_centre_x(window_width), full.center().y);
-        let group = Rect::from_center_size(centre, vec2(group_width, TAB_HEIGHT + 6.0));
-        ui.painter().rect_filled(group, 8.0, theme.raised);
+        let centre = pos2(
+            full.min.x + viewport_centre_x(window_width, &sizes),
+            full.center().y,
+        );
+        let group = match sizes.dense {
+            true => Rect::from_center_size(centre, vec2(group_width, full.height())),
+            false => Rect::from_center_size(centre, vec2(group_width, TAB_HEIGHT + 6.0)),
+        };
+        if !sizes.dense {
+            ui.painter().rect_filled(group, 8.0, theme.raised);
+        }
         let mut x = group.min.x + 3.0;
         for (page, width) in Page::ALL.into_iter().zip(widths) {
-            let rect = Rect::from_min_size(pos2(x, group.min.y + 3.0), vec2(width, TAB_HEIGHT));
+            let rect = match sizes.dense {
+                true => Rect::from_min_size(pos2(x, group.min.y), vec2(width, group.height())),
+                false => Rect::from_min_size(pos2(x, group.min.y + 3.0), vec2(width, TAB_HEIGHT)),
+            };
             let response = ui.interact(rect, ui.scope_id().with(("tab", page)), Sense::click());
             let selected = page == self.page;
-            if selected || response.hovered() {
+            if sizes.dense {
+                if response.hovered() {
+                    ui.painter().rect_filled(rect, 0.0, theme.raised);
+                }
+                if selected {
+                    let under = Rect::from_min_max(pos2(rect.left(), rect.bottom() - 2.0), rect.max);
+                    ui.painter().rect_filled(under, 0.0, theme.accent);
+                }
+            } else if selected || response.hovered() {
                 ui.painter()
                     .rect_filled(rect, CornerRadius::same(6), theme.active);
             }
@@ -181,7 +209,8 @@ pub struct TitleBar<'a> {
 }
 
 impl TitleBar<'_> {
-    /// Draws the bar into a top panel of [`TOP_BAR_HEIGHT`]. Returns true when settings was clicked.
+    /// Draws the bar into a top panel of the layout's `top_bar_height`.
+    /// Returns true when settings was clicked.
     pub fn show(&self, ui: &mut Ui, theme: &Theme) -> bool {
         let full = ui.max_rect();
         let title_width = ui
