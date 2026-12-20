@@ -541,10 +541,10 @@ impl TimelineView {
             rp.rect_filled(
                 Rect::from_min_max(pos2(x0, y - 2.5), pos2(x1, y + 2.5)),
                 0.0,
-                theme.accent.gamma_multiply(0.6),
+                theme.region().gamma_multiply(0.6),
             );
             for x in [x0, x1] {
-                rp.circle_filled(pos2(x, y), 5.0, theme.accent);
+                rp.circle_filled(pos2(x, y), 5.0, theme.region());
             }
         }
     }

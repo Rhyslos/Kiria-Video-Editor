@@ -684,6 +684,7 @@ An alternative layout beside the usual one, picked in Settings › Look › Layo
 - [x] `Density` and its sizes in `ui_kit::layout` (`metrics(ctx)`), followed by every page and the launcher: slimmer top bar with the tabs as words, panels a hairline apart, square corners, tighter spacing and smaller type. The Signal theme (neutral greys, red accent, blue selection and toggles, white playhead), picked with Dense; themes give `selection` and `toggle` jobs of their own.
 - [x] The Edit page in Dense: the media drawer docked open as a panel beside the viewer (no edge tab), a coloured edge the whole height of every audio track's header. (The timecode stays white: in Signal the accent is the edit needle's red.)
 - [x] The other pages and the launcher in Dense, then the whole app checked page by page: the Color and Audio pages' panels a hairline apart with square corners, the Export page's sections square, the launcher's cards closer; `launcher --demo 14 --demo-dense` shows the launcher in Dense. (The Audio page keeps room between its parts for the handles that share its height.)
+- [x] Signal in Ash's greys with more accents, asked for by the owner (the near-black was too dark, two accents too few): `Theme::marks` gives red, blue, green, amber and violet jobs of their own: each page's tab dot and underline, each editing tool, each panel section's title, the timecode, the region, and in Dense an edge on video tracks too. Ash and Carbon have none and look as before.
 
 ## Phase 11 · Composition (after 9.6, waiting for the owner)
 

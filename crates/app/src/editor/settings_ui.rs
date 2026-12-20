@@ -59,7 +59,7 @@ pub const CATEGORIES: &[Category] = &[
                 Setting::new(
                     LAYOUT,
                     "Layout",
-                    "Dense packs more in: slimmer bars, panels edge to edge, smaller type. Picking it also picks the Signal theme.",
+                    "Dense packs more in: slimmer bars, panels edge to edge, smaller type. Picking it also picks the Signal theme (grey with five accent colours).",
                 )
                 .keywords("dense compact standard density spacing size panels"),
             ],

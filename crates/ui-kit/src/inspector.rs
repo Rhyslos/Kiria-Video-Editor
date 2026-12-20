@@ -66,11 +66,13 @@ fn section_with_reset(
         .horizontal(|ui| {
             ui.set_min_height(26.0);
             let arrow = if open { "▾" } else { "▸" };
-            ui.label(RichText::new(arrow).color(theme.muted));
+            // A theme with marks gives each section a colour of its own.
+            let mark = theme.marks.map(|m| m.section(title));
+            ui.label(RichText::new(arrow).color(mark.unwrap_or(theme.muted)));
             ui.label(
                 RichText::new(title)
                     .family(crate::fonts::semibold())
-                    .color(theme.text),
+                    .color(mark.unwrap_or(theme.text)),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if changed
