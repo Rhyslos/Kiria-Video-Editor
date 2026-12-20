@@ -704,7 +704,15 @@ impl Viewer {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             let time = ui
-                .label(egui::RichText::new(self.playhead.timecode(rate)).font(ui_kit::fonts::mono(13.0)))
+                .label({
+                    let text =
+                        egui::RichText::new(self.playhead.timecode(rate)).font(ui_kit::fonts::mono(13.0));
+                    // A theme with marks has the timecode in amber.
+                    match theme.marks {
+                        Some(_) => text.color(theme.timecode()),
+                        None => text,
+                    }
+                })
                 .on_hover_text("Playhead");
             // With nothing over the picture, the play buttons are here,
             // under its middle.

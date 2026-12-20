@@ -94,8 +94,9 @@ pub fn toolbar(
             let on = click.is_on(view);
             // A tool in use is the accent's; a setting switched on is a
             // toggle's.
+            let mark = tool_mark(click, theme);
             let lit = match click {
-                ToolbarClick::Tool(_) => theme.accent,
+                ToolbarClick::Tool(_) => mark.unwrap_or(theme.accent),
                 _ => theme.toggle,
             };
             let (rect, r) = ui.allocate_exact_size(size, Sense::click());
@@ -108,7 +109,12 @@ pub fn toolbar(
                 Color32::TRANSPARENT
             };
             ui.painter().rect_filled(rect, 6.0, fill);
-            let colour = if on { lit } else { theme.text_secondary };
+            // With a theme's marks each tool is in its colour, brighter in use.
+            let colour = match (on, mark) {
+                (true, _) => lit,
+                (false, Some(m)) => m.gamma_multiply(0.8),
+                (false, None) => theme.text_secondary,
+            };
             draw_icon(click, ui.painter(), rect.center(), colour);
             if r.clicked() {
                 clicked = Some(click);
@@ -116,6 +122,20 @@ pub fn toolbar(
         }
     });
     clicked
+}
+
+/// A tool's own colour in a theme with marks: the selection tool red,
+/// the blade amber, the trims blue, slip and slide green, text violet.
+fn tool_mark(click: ToolbarClick, theme: &Theme) -> Option<Color32> {
+    let m = theme.marks?;
+    match click {
+        ToolbarClick::Tool(Tool::Select) => Some(m.red),
+        ToolbarClick::Tool(Tool::Blade) => Some(m.amber),
+        ToolbarClick::Tool(Tool::Ripple | Tool::Roll) => Some(m.blue),
+        ToolbarClick::Tool(Tool::Slip | Tool::Slide) => Some(m.green),
+        ToolbarClick::Tool(Tool::Text) => Some(m.violet),
+        _ => None,
+    }
 }
 
 /// The text of the [`folded_toolbar`]'s button: the tool in use and a

@@ -94,12 +94,17 @@ impl TimelineView {
             .and_then(|i| data.roles.get(i))
             .map(|(_, colour)| *colour);
         // Dense: every audio track has one (its clips' colour when it has
-        // no other), the row's whole height.
+        // no other), the row's whole height; with a theme's marks, every
+        // video track too (blue and violet in turn).
         let dense = crate::layout::metrics(ui.ctx()).dense;
-        let edge = match (dense, audio) {
-            (true, true) => {
+        let edge = match (dense, audio, theme.marks) {
+            (true, true, _) => {
                 let index = data.audio.iter().position(|t| t.id == track.id).unwrap_or(0);
                 Some(super::track_colour(track, index, true, theme.line_strong))
+            }
+            (true, false, Some(marks)) => {
+                let index = data.video.iter().position(|t| t.id == track.id).unwrap_or(0);
+                Some(if index % 2 == 0 { marks.blue } else { marks.violet })
             }
             _ => None,
         };

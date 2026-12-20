@@ -4,6 +4,9 @@
 //! status. The accent marks the active tool, the page tab and the main
 //! button; `selection` marks what is selected and `toggle` what is
 //! switched on (the same as the accent in Ash and Carbon, blue in Signal).
+//! A theme may also have [`Marks`]: a few more colours, each with a job of
+//! its own (each page's tab, each tool, the timecode, the region); without
+//! them those places keep the plain colours above.
 
 use egui::{Color32, CornerRadius, Stroke, Visuals};
 use serde::{Deserialize, Serialize};
@@ -16,8 +19,9 @@ pub enum ThemeName {
     Ash,
     /// Warm near-black with a copper accent.
     Carbon,
-    /// Neutral greys with a red accent, blue for what is selected and
-    /// switched on, and white for the playhead.
+    /// Ash's greys with five accents: red for the active tool and main
+    /// buttons, blue for what is selected and switched on, and green,
+    /// amber and violet marking pages, tools and the timecode.
     Signal,
 }
 
@@ -74,6 +78,34 @@ pub struct Theme {
     pub selection: Color32,
     /// What is switched on: snapping, a track's lit buttons.
     pub toggle: Color32,
+    /// More colours with jobs of their own, in themes that have them.
+    pub marks: Option<Marks>,
+}
+
+/// The extra colours of a theme that has them. Each keeps one job wherever
+/// it shows: red for doing (the Edit page, the selection tool), blue for
+/// trimming and the Audio page, green for the Library and moving inside a
+/// clip, amber for time (the timecode, the region, the Color page and the
+/// blade) and violet for titles and the Export page.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Marks {
+    pub red: Color32,
+    pub blue: Color32,
+    pub green: Color32,
+    pub amber: Color32,
+    pub violet: Color32,
+}
+
+impl Marks {
+    /// The colour a section of panel rows called `title` is marked with:
+    /// always the same for the same title, one of the four that aren't red
+    /// (red is the main buttons').
+    pub fn section(&self, title: &str) -> Color32 {
+        let sum = title
+            .bytes()
+            .fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
+        [self.blue, self.violet, self.amber, self.green][(sum % 4) as usize]
+    }
 }
 
 /// Status colours mean the same thing in every theme.
@@ -214,6 +246,7 @@ impl Theme {
         divider: hex(0x2F3033),
         selection: hex(0xEDE6D6),
         toggle: hex(0xEDE6D6),
+        marks: None,
     };
 
     pub const CARBON: Theme = Theme {
@@ -235,28 +268,46 @@ impl Theme {
         divider: hex(0x252220),
         selection: hex(0xD98A4E),
         toggle: hex(0xD98A4E),
+        marks: None,
     };
 
     pub const SIGNAL: Theme = Theme {
-        bg: hex(0x050505),
-        panel: hex(0x151515),
-        raised: hex(0x1D1D1D),
-        viewport: hex(0x080808),
-        line: hex(0x262626),
-        line_strong: hex(0x3A3A3A),
-        active: hex(0x2E2E2E),
-        text: hex(0xEBEBEB),
-        text_secondary: hex(0xB8B8B8),
-        muted: hex(0x999999),
-        faint: hex(0x646464),
+        bg: hex(0x141516),
+        panel: hex(0x222324),
+        raised: hex(0x2A2B2D),
+        viewport: hex(0x121314),
+        line: hex(0x303133),
+        line_strong: hex(0x45464A),
+        active: hex(0x3A3B3E),
+        text: hex(0xF0EFEC),
+        text_secondary: hex(0xC6C5C1),
+        muted: hex(0xA5A4A0),
+        faint: hex(0x6C6B69),
         accent: hex(0xF0454B),
         accent_ink: hex(0xFFFFFF),
-        card: hex(0x191919),
-        card_edge: hex(0x2D2D2D),
-        divider: hex(0x232323),
+        card: hex(0x242527),
+        card_edge: hex(0x37383B),
+        divider: hex(0x2F3033),
         selection: hex(0x5AA9FF),
         toggle: hex(0x5AA9FF),
+        marks: Some(Marks {
+            red: hex(0xF0454B),
+            blue: hex(0x5AA9FF),
+            green: hex(0x4FC28A),
+            amber: hex(0xF2B84B),
+            violet: hex(0xA98BFA),
+        }),
     };
+
+    /// The timecode under the viewer: amber with marks, else the text's.
+    pub fn timecode(&self) -> Color32 {
+        self.marks.map_or(self.text, |m| m.amber)
+    }
+
+    /// The region on the ruler: amber with marks, else the accent.
+    pub fn region(&self) -> Color32 {
+        self.marks.map_or(self.accent, |m| m.amber)
+    }
 
     /// Applies this theme to egui's widgets.
     pub fn apply(&self, ctx: &egui::Context) {
@@ -315,9 +366,37 @@ mod tests {
         let s = Theme::SIGNAL;
         assert_ne!(s.selection, s.accent, "what is selected is not the accent");
         assert_eq!(s.toggle, s.selection);
-        // Neutral greys: no warm or cool cast.
-        for c in [s.bg, s.panel, s.raised, s.line, s.text, s.muted] {
-            assert!(c.r() == c.g() && c.g() == c.b(), "{c:?}");
+        // Ash's greys, its gaps a step darker.
+        let a = Theme::ASH;
+        assert_eq!(
+            (s.panel, s.raised, s.line, s.text, s.muted),
+            (a.panel, a.raised, a.line, a.text, a.muted)
+        );
+        assert!(s.bg.r() < a.bg.r());
+    }
+
+    #[test]
+    fn only_signal_has_marks_and_they_differ() {
+        assert!(Theme::ASH.marks.is_none() && Theme::CARBON.marks.is_none());
+        let a = Theme::ASH;
+        assert_eq!(
+            (a.timecode(), a.region()),
+            (a.text, a.accent),
+            "without marks nothing changes"
+        );
+        let Some(m) = Theme::SIGNAL.marks else {
+            panic!("Signal has marks");
+        };
+        let all = [m.red, m.blue, m.green, m.amber, m.violet];
+        for (i, x) in all.iter().enumerate() {
+            for y in &all[i + 1..] {
+                assert_ne!(x, y);
+            }
+        }
+        assert_eq!(Theme::SIGNAL.timecode(), m.amber);
+        for title in ["Transform", "Effects", "Speed", "Sound", "Title", "File"] {
+            assert_eq!(m.section(title), m.section(title), "always the same");
+            assert_ne!(m.section(title), m.red, "never the main buttons' red");
         }
     }
 

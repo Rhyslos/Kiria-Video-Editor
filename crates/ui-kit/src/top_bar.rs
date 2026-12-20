@@ -73,6 +73,12 @@ impl TopBar<'_> {
 
         // Centre: tabs centred on the viewport, not the window.
         let font = FontId::proportional(12.5);
+        // Dense with a theme's marks: a dot of each page's colour before its name.
+        let dots = match (sizes.dense, theme.marks) {
+            (true, Some(marks)) => Some(marks),
+            _ => None,
+        };
+        let dot_room = if dots.is_some() { DOT_ROOM } else { 0.0 };
         let widths: Vec<f32> = Page::ALL
             .iter()
             .map(|p| {
@@ -81,6 +87,7 @@ impl TopBar<'_> {
                     .size()
                     .x
                     + 2.0 * TAB_PADDING
+                    + dot_room
             })
             .collect();
         let group_width = widths.iter().sum::<f32>() + 2.0 * (Page::ALL.len() as f32 - 1.0) + 6.0;
@@ -107,9 +114,19 @@ impl TopBar<'_> {
                 if response.hovered() {
                     ui.painter().rect_filled(rect, 0.0, theme.raised);
                 }
+                let mark = dots.map_or(theme.accent, |m| page_mark(page, &m));
                 if selected {
                     let under = Rect::from_min_max(pos2(rect.left(), rect.bottom() - 2.0), rect.max);
-                    ui.painter().rect_filled(under, 0.0, theme.accent);
+                    ui.painter().rect_filled(under, 0.0, mark);
+                }
+                if dots.is_some() {
+                    let text_width = rect.width() - 2.0 * TAB_PADDING - dot_room;
+                    let centre = pos2(
+                        rect.center().x - text_width / 2.0 - dot_room / 2.0 + 1.0,
+                        rect.center().y,
+                    );
+                    let dot = if selected { mark } else { mark.gamma_multiply(0.85) };
+                    ui.painter().circle_filled(centre, 3.0, dot);
                 }
             } else if selected || response.hovered() {
                 ui.painter()
@@ -126,7 +143,7 @@ impl TopBar<'_> {
                 egui::FontFamily::Proportional
             };
             ui.painter().text(
-                rect.center(),
+                rect.center() + vec2(dot_room / 2.0, 0.0),
                 Align2::CENTER_CENTER,
                 page.label(),
                 FontId::new(12.5, family),
@@ -304,6 +321,21 @@ pub fn with_keys(words: &str, keys: &str) -> String {
         words.to_owned()
     } else {
         format!("{words}   {keys}")
+    }
+}
+
+/// Room before a page's name for its dot, in Dense with a theme's marks.
+const DOT_ROOM: f32 = 10.0;
+
+/// A page's colour among a theme's marks: Library green, Edit red, Color
+/// amber, Audio blue, Export violet.
+fn page_mark(page: Page, marks: &crate::theme::Marks) -> egui::Color32 {
+    match page {
+        Page::Library => marks.green,
+        Page::Edit => marks.red,
+        Page::Color => marks.amber,
+        Page::Audio => marks.blue,
+        Page::Export => marks.violet,
     }
 }
 
